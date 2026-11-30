@@ -65,7 +65,7 @@ export default function PurchaseOrderDetailPage({
     );
   }
 
-  // Progres dihitung dalam pcs agar pesanan per box dan per pcs bisa dijumlah.
+  // Progres dihitung dalam pcs agar pesanan dengan satuan berbeda (dus, renceng, pcs, ...) bisa dijumlah.
   const totalItems = po.items.reduce((sum, item) => sum + item.quantity * item.packSize, 0);
   const totalReceived = po.items.reduce((sum, item) => sum + item.receivedQty * item.packSize, 0);
 
@@ -218,10 +218,10 @@ export default function PurchaseOrderDetailPage({
                     <TableRow key={item.id}>
                       <TableCell className="font-medium">{item.name}</TableCell>
                       <TableCell className="font-mono text-sm">{item.barcode}</TableCell>
-                      <TableCell className="text-center">{formatPoQty(item.quantity, item.packSize)}</TableCell>
-                      <TableCell className="text-center">{formatPoQty(item.receivedQty, item.packSize)}</TableCell>
+                      <TableCell className="text-center">{formatPoQty(item.quantity, item.packSize, item.packUnit)}</TableCell>
+                      <TableCell className="text-center">{formatPoQty(item.receivedQty, item.packSize, item.packUnit)}</TableCell>
                       <TableCell className="text-right">
-                        {item.unitCost == null ? "-" : `${formatRupiah(item.unitCost)}${item.packSize > 1 ? " / box" : ""}`}
+                        {item.unitCost == null ? "-" : `${formatRupiah(item.unitCost)}${item.packUnit !== "pcs" ? ` / ${item.packUnit}` : ""}`}
                       </TableCell>
                       <TableCell className="text-center">
                         {po.status === "dipesan" ? (

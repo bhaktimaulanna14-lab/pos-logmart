@@ -39,6 +39,7 @@ export async function GET(
         quantity: purchaseOrderItems.quantity,
         receivedQty: purchaseOrderItems.receivedQty,
         packSize: purchaseOrderItems.packSize,
+        packUnit: purchaseOrderItems.packUnit,
         unitCost: purchaseOrderItems.unitCost,
         cost: products.cost,
         stock: products.stockQty,
@@ -135,12 +136,12 @@ function updatePurchaseOrder(id: string, body: { supplierName?: unknown; orderDa
     for (const item of current) {
       const line = lines.get(item.productId);
       if (!line) tx.delete(purchaseOrderItems).where(eq(purchaseOrderItems.id, item.id)).run();
-      else tx.update(purchaseOrderItems).set({ quantity: line.qty, packSize: line.packSize }).where(eq(purchaseOrderItems.id, item.id)).run();
+      else tx.update(purchaseOrderItems).set({ quantity: line.qty, packSize: line.packSize, packUnit: line.packUnit }).where(eq(purchaseOrderItems.id, item.id)).run();
       lines.delete(item.productId);
     }
     // Yang tersisa adalah barang baru.
-    for (const [productId, { qty, packSize }] of lines) {
-      tx.insert(purchaseOrderItems).values({ id: randomUUID(), purchaseOrderId: id, productId, quantity: qty, packSize, receivedQty: 0 }).run();
+    for (const [productId, { qty, packSize, packUnit }] of lines) {
+      tx.insert(purchaseOrderItems).values({ id: randomUUID(), purchaseOrderId: id, productId, quantity: qty, packSize, packUnit, receivedQty: 0 }).run();
     }
   });
 }

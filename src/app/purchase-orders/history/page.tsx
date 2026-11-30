@@ -20,7 +20,7 @@ import { formatPoQty, type PurchaseOrderDetail, type PurchaseOrderItem } from "@
 
 // Riwayat PO: item tanpa harga modal.
 type HistoryPO = Omit<PurchaseOrderDetail, "items"> & {
-  items: Pick<PurchaseOrderItem, "id" | "productId" | "name" | "barcode" | "quantity" | "receivedQty" | "packSize">[];
+  items: Pick<PurchaseOrderItem, "id" | "productId" | "name" | "barcode" | "quantity" | "receivedQty" | "packSize" | "packUnit">[];
 };
 
 export default function PurchaseOrderHistoryPage() {
@@ -170,8 +170,8 @@ export default function PurchaseOrderHistoryPage() {
                                     <TableRow key={item.id}>
                                       <TableCell className="font-medium">{item.name}</TableCell>
                                       <TableCell className="text-muted-foreground">{item.barcode}</TableCell>
-                                      <TableCell className="text-center">{formatPoQty(item.quantity, item.packSize)}</TableCell>
-                                      <TableCell className="text-center font-bold">{formatPoQty(item.receivedQty, item.packSize)}</TableCell>
+                                      <TableCell className="text-center">{formatPoQty(item.quantity, item.packSize, item.packUnit)}</TableCell>
+                                      <TableCell className="text-center font-bold">{formatPoQty(item.receivedQty, item.packSize, item.packUnit)}</TableCell>
                                       <TableCell className="text-center">
                                         {diff === 0 ? (
                                           <Badge variant="outline" className="text-green-600 bg-green-50 border-green-200 text-[10px]">Lengkap</Badge>
@@ -266,8 +266,8 @@ export default function PurchaseOrderHistoryPage() {
                           </div>
                           <div className="flex items-center justify-between mt-1">
                             <div className="text-xs">
-                              Pesan: <span className="font-medium text-slate-700">{formatPoQty(item.quantity, item.packSize)}</span> | 
-                              Terima: <span className="font-bold text-brand-green ml-1">{formatPoQty(item.receivedQty, item.packSize)}</span>
+                              Pesan: <span className="font-medium text-slate-700">{formatPoQty(item.quantity, item.packSize, item.packUnit)}</span> | 
+                              Terima: <span className="font-bold text-brand-green ml-1">{formatPoQty(item.receivedQty, item.packSize, item.packUnit)}</span>
                             </div>
                             <div>
                               {diff === 0 ? (

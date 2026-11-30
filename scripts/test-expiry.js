@@ -196,9 +196,15 @@ function client(cookie) {
   check("PO box: isi 0 ditolak", r.status === 400, r.json?.message);
   r = await mgr.post("/api/purchase-orders", { supplierName: "Uji Supplier", orderDate: "2026-11-30", items: [{ productId: P.id, qty: 1, packSize: 12 }] });
   const po4 = r.json?.data?.id;
-  r = await mgr.patch(`/api/purchase-orders/${po4}`, { action: "update", supplierName: "Uji Supplier", orderDate: "2026-11-30", items: [{ productId: P.id, qty: 2, packSize: 24 }] });
-  const po4Item = new Database(file, { readonly: true }).prepare("select quantity q, pack_size k from purchase_order_items where purchase_order_id = ?").get(po4);
-  check("PO box: ubah jumlah & isi box", r.status === 200 && po4Item.q === 2 && po4Item.k === 24, JSON.stringify(po4Item));
+  const po4ItemOf = () => new Database(file, { readonly: true }).prepare("select quantity q, pack_size k, pack_unit u from purchase_order_items where purchase_order_id = ?").get(po4);
+  check("PO satuan: tanpa satuan + isi > 1 dianggap box", po4ItemOf().u === "box" && po4ItemOf().k === 12, JSON.stringify(po4ItemOf()));
+  r = await mgr.patch(`/api/purchase-orders/${po4}`, { action: "update", supplierName: "Uji Supplier", orderDate: "2026-11-30", items: [{ productId: P.id, qty: 2, packUnit: "karung", packSize: 24 }] });
+  check("PO satuan: satuan tak dikenal ditolak", r.status === 400, r.json?.message);
+  r = await mgr.patch(`/api/purchase-orders/${po4}`, { action: "update", supplierName: "Uji Supplier", orderDate: "2026-11-30", items: [{ productId: P.id, qty: 2, packUnit: "pcs", packSize: 24 }] });
+  check("PO satuan: pcs selalu isi 1", r.status === 200 && po4ItemOf().u === "pcs" && po4ItemOf().k === 1, JSON.stringify(po4ItemOf()));
+  r = await mgr.patch(`/api/purchase-orders/${po4}`, { action: "update", supplierName: "Uji Supplier", orderDate: "2026-11-30", items: [{ productId: P.id, qty: 2, packUnit: "dus", packSize: 24 }] });
+  const po4Item = po4ItemOf();
+  check("PO box: ubah jumlah, satuan dus & isi", r.status === 200 && po4Item.q === 2 && po4Item.k === 24 && po4Item.u === "dus", JSON.stringify(po4Item));
   r = await mgr.post("/api/purchase-orders/receive", { poId: po4, receivedItems: [{ productId: P.id, qty: 3 }] });
   check("PO box: terima melebihi pesanan (box) ditolak", r.status === 400, r.json?.message);
   const pBefore = stockOf(P.id);

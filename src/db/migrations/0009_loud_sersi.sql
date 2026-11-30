@@ -1,0 +1,1 @@
+ALTER TABLE `purchase_order_items` ADD `pack_unit` text DEFAULT 'pcs' NOT NULL;

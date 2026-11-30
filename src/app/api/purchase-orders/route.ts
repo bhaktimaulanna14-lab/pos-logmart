@@ -39,13 +39,14 @@ export async function POST(request: NextRequest) {
         notes: notes || null,
       }).run();
 
-      for (const [productId, { qty, packSize }] of lines) {
+      for (const [productId, { qty, packSize, packUnit }] of lines) {
         tx.insert(purchaseOrderItems).values({
           id: randomUUID(),
           purchaseOrderId: poId,
           productId,
           quantity: qty,
           packSize,
+          packUnit,
           receivedQty: 0,
         }).run();
       }

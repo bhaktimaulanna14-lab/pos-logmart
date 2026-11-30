@@ -41,6 +41,7 @@ export async function GET(request: NextRequest) {
         quantity: purchaseOrderItems.quantity,
         receivedQty: purchaseOrderItems.receivedQty,
         packSize: purchaseOrderItems.packSize,
+        packUnit: purchaseOrderItems.packUnit,
       })
       .from(purchaseOrderItems)
       .innerJoin(products, eq(purchaseOrderItems.productId, products.id));

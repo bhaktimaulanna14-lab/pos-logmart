@@ -100,6 +100,12 @@ db.transaction(() => {
   // 3f. Isi per box pada baris PO (1 = pesan per pcs; PO lama otomatis 1)
   if (!hasColumn("purchase_order_items", "pack_size")) run("tambah kolom purchase_order_items.pack_size", "ALTER TABLE purchase_order_items ADD pack_size integer DEFAULT 1 NOT NULL");
 
+  // 3g. Nama satuan pesanan (pcs, renceng, box, dus, krat). Baris lama berisi > 1 dulu selalu "box".
+  if (!hasColumn("purchase_order_items", "pack_unit")) {
+    run("tambah kolom purchase_order_items.pack_unit", "ALTER TABLE purchase_order_items ADD pack_unit text DEFAULT 'pcs' NOT NULL");
+    run("isi satuan box untuk baris PO lama berisi > 1", "UPDATE purchase_order_items SET pack_unit = 'box' WHERE pack_size > 1");
+  }
+
   // 4. Index (mempercepat laporan, pencarian, dan kasir)
   const indexes = [
     "CREATE UNIQUE INDEX IF NOT EXISTS purchase_returns_return_number_unique ON purchase_returns (return_number)",

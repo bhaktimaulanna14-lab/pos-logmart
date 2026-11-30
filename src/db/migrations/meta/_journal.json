@@ -64,6 +64,13 @@
       "when": 1796039531728,
       "tag": "0008_spooky_wallow",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796040221182,
+      "tag": "0009_loud_sersi",
+      "breakpoints": true
     }
   ]
 }

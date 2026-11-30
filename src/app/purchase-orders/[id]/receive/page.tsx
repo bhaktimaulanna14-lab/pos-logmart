@@ -51,7 +51,7 @@ export default function ReceiveGoodsPage({
           setReceivedQty(
             Object.fromEntries((json.data as PurchaseOrderDetail).items.map((item) => [item.id, item.quantity]))
           );
-          // Diisi harga modal sekarang (per box bila dipesan per box); ubah bila harga dari supplier ini berbeda.
+          // Diisi harga modal sekarang per satuan pesanan (mis. per dus); ubah bila harga dari supplier ini berbeda.
           setCost(Object.fromEntries((json.data as PurchaseOrderDetail).items.map((item) => [item.id, String(item.cost * item.packSize)])));
         }
         setIsLoading(false);
@@ -86,7 +86,7 @@ export default function ReceiveGoodsPage({
     setShowConfirmWarning(false);
   };
 
-  // Total dalam pcs agar pesanan per box dan per pcs bisa dijumlah.
+  // Total dalam pcs agar pesanan dengan satuan berbeda bisa dijumlah.
   const totalOrdered = po.items.reduce((sum, item) => sum + item.quantity * item.packSize, 0);
   const totalReceiving = po.items.reduce((sum, item) => sum + (receivedQty[item.id] ?? item.quantity) * item.packSize, 0);
 
@@ -201,7 +201,7 @@ export default function ReceiveGoodsPage({
         <AlertDescription>
           Periksa fisik barang yang datang. Ubah jumlah diterima jika ada selisih
           dengan jumlah yang dipesan. Jumlah yang dikosongkan (0) dianggap tidak diterima.
-          Barang yang dipesan per box diisi dalam box, harga modalnya per box.
+          Jumlah diterima dan harga modal diisi dalam satuan pesanannya (mis. per dus atau per renceng).
         </AlertDescription>
       </Alert>
 
@@ -234,7 +234,7 @@ export default function ReceiveGoodsPage({
                 <TableRow key={item.id}>
                   <TableCell className="font-medium">{item.name}</TableCell>
                   <TableCell className="font-mono text-sm">{item.barcode}</TableCell>
-                  <TableCell className="text-center">{formatPoQty(item.quantity, item.packSize)}</TableCell>
+                  <TableCell className="text-center">{formatPoQty(item.quantity, item.packSize, item.packUnit)}</TableCell>
                   <TableCell className="text-center">
                     <Input
                       type="number"
@@ -245,7 +245,7 @@ export default function ReceiveGoodsPage({
                       className="w-24 mx-auto text-center font-bold"
                     />
                     <div className="text-xs text-muted-foreground mt-1">
-                      {item.packSize > 1 ? `box = ${(received * item.packSize).toLocaleString("id-ID")} pcs` : "pcs"}
+                      {item.packUnit !== "pcs" ? `${item.packUnit} = ${(received * item.packSize).toLocaleString("id-ID")} pcs` : "pcs"}
                     </div>
                   </TableCell>
                   <TableCell className="text-center">
@@ -257,7 +257,7 @@ export default function ReceiveGoodsPage({
                       onChange={(e) => setCost((prev) => ({ ...prev, [item.id]: e.target.value }))}
                       className="w-[130px] mx-auto text-right"
                     />
-                    <div className="text-xs text-muted-foreground mt-1">{item.packSize > 1 ? `per box (isi ${item.packSize})` : "per pcs"}</div>
+                    <div className="text-xs text-muted-foreground mt-1">{item.packUnit !== "pcs" ? `per ${item.packUnit} (isi ${item.packSize})` : "per pcs"}</div>
                   </TableCell>
                   <TableCell className="text-center">
                     <Input
@@ -297,7 +297,7 @@ export default function ReceiveGoodsPage({
                 return (
                   <li key={item.id}>
                     <span className="font-medium">{item.name}</span>:{" "}
-                    dipesan {formatPoQty(item.quantity, item.packSize)}, diterima {formatPoQty(received, item.packSize)}{" "}
+                    dipesan {formatPoQty(item.quantity, item.packSize, item.packUnit)}, diterima {formatPoQty(received, item.packSize, item.packUnit)}{" "}
                     ({diff > 0 ? `+${diff}` : diff})
                   </li>
                 );

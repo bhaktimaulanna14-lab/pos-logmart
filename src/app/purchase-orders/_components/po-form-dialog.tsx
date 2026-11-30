@@ -8,10 +8,11 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ProductSearch, type ProductOption } from "@/components/ProductSearch";
-import type { PurchaseOrderDetail } from "@/lib/purchase-order";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { PACK_UNITS, type PackUnit, type PurchaseOrderDetail } from "@/lib/purchase-order";
 
-/** qty = jumlah box (atau pcs bila packSize 1); packSize = isi per box. */
-type FormItem = { productId: string; name: string; barcode: string; stock: number; qty: number | ""; packSize: number | "" };
+/** qty = jumlah dalam satuan packUnit (mis. 2 dus); packSize = isi per satuan dalam pcs (1 untuk pcs). */
+type FormItem = { productId: string; name: string; barcode: string; stock: number; qty: number | ""; packUnit: PackUnit; packSize: number | "" };
 
 const today = () => new Date().toISOString().split("T")[0];
 
@@ -32,7 +33,7 @@ export function PurchaseOrderFormDialog({
   const [orderDate, setOrderDate] = useState(po?.orderDate ?? today());
   const [notes, setNotes] = useState(po?.notes ?? "");
   const [items, setItems] = useState<FormItem[]>(
-    po?.items.map((i) => ({ productId: i.productId, name: i.name, barcode: i.barcode, stock: i.stock, qty: i.quantity, packSize: i.packSize })) ?? []
+    po?.items.map((i) => ({ productId: i.productId, name: i.name, barcode: i.barcode, stock: i.stock, qty: i.quantity, packUnit: i.packUnit, packSize: i.packSize })) ?? []
   );
   const [errorMessage, setErrorMessage] = useState("");
   const [isSaving, setIsSaving] = useState(false);
@@ -42,13 +43,18 @@ export function PurchaseOrderFormDialog({
     setItems((list) => {
       const existing = list.find((i) => i.productId === product.id);
       if (existing) return list.map((i) => (i === existing ? { ...i, qty: (Number(i.qty) || 0) + 1 } : i));
-      return [...list, { productId: product.id, name: product.name, barcode: product.barcode, stock: product.stock, qty: 1, packSize: 1 }];
+      return [...list, { productId: product.id, name: product.name, barcode: product.barcode, stock: product.stock, qty: 1, packUnit: "pcs", packSize: 1 }];
     });
   };
 
   const changeField = (productId: string, field: "qty" | "packSize", value: string) => {
     const n = value === "" ? "" : Math.max(0, Math.floor(Number(value) || 0));
     setItems((list) => list.map((i) => (i.productId === productId ? { ...i, [field]: n } : i)));
+  };
+
+  // Ganti satuan: pcs selalu isi 1; satuan lain isinya dikosongkan agar diisi sesuai barangnya.
+  const changeUnit = (productId: string, packUnit: PackUnit) => {
+    setItems((list) => list.map((i) => (i.productId === productId ? { ...i, packUnit, packSize: packUnit === "pcs" ? 1 : "" } : i)));
   };
 
   const removeItem = (productId: string) => setItems((list) => list.filter((i) => i.productId !== productId));
@@ -61,9 +67,8 @@ export function PurchaseOrderFormDialog({
     if (items.some((i) => !Number.isInteger(Number(i.qty)) || Number(i.qty) <= 0)) {
       return setErrorMessage("Jumlah setiap barang harus lebih dari 0.");
     }
-    if (items.some((i) => !Number.isInteger(Number(i.packSize)) || Number(i.packSize) <= 0)) {
-      return setErrorMessage("Isi per box minimal 1 (isi 1 bila dipesan per pcs).");
-    }
+    const noSize = items.find((i) => i.packUnit !== "pcs" && (i.packSize === "" || !Number.isInteger(Number(i.packSize)) || Number(i.packSize) < 1));
+    if (noSize) return setErrorMessage(`Isi per ${noSize.packUnit} untuk ${noSize.name} harus diisi (jumlah pcs dalam 1 ${noSize.packUnit}).`);
 
     setIsSaving(true);
     try {
@@ -71,7 +76,7 @@ export function PurchaseOrderFormDialog({
         supplierName,
         orderDate,
         notes,
-        items: items.map((i) => ({ productId: i.productId, qty: Number(i.qty), packSize: Number(i.packSize) })),
+        items: items.map((i) => ({ productId: i.productId, qty: Number(i.qty), packUnit: i.packUnit, packSize: Number(i.packSize) })),
       };
       const res = await fetch(isEdit ? `/api/purchase-orders/${po.id}` : "/api/purchase-orders", {
         method: isEdit ? "PATCH" : "POST",
@@ -99,7 +104,7 @@ export function PurchaseOrderFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[600px]">
+      <DialogContent className="sm:max-w-[680px]">
         <DialogHeader>
           <DialogTitle>{isEdit ? `Ubah ${po.poNumber}` : "Buat Purchase Order Baru"}</DialogTitle>
         </DialogHeader>
@@ -129,7 +134,7 @@ export function PurchaseOrderFormDialog({
               <Label className="text-xs text-muted-foreground">Cari barang — ketik nama atau scan/ketik barcode lalu Enter</Label>
               <ProductSearch onSelect={addItem} />
               <p className="text-xs text-muted-foreground">
-                Barang yang sama dipilih lagi akan menambah jumlahnya. Untuk pesanan per box, isi kolom Isi/box (mis. 24); biarkan 1 bila per pcs.
+                Barang yang sama dipilih lagi akan menambah jumlahnya. Pilih satuan (pcs, renceng, box, dus, krat); selain pcs, isi jumlah pcs per satuannya (mis. 1 dus = 24).
               </p>
             </div>
 
@@ -139,15 +144,16 @@ export function PurchaseOrderFormDialog({
                   <TableHeader className="bg-slate-50 sticky top-0">
                     <TableRow>
                       <TableHead>Nama Barang</TableHead>
-                      <TableHead className="text-center w-24">Jumlah</TableHead>
-                      <TableHead className="text-center w-24">Isi/box</TableHead>
+                      <TableHead className="text-center w-20">Jumlah</TableHead>
+                      <TableHead className="text-center w-28">Satuan</TableHead>
+                      <TableHead className="text-center w-20">Isi (pcs)</TableHead>
                       <TableHead className="w-12 text-center"></TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {items.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={4} className="text-center py-4 text-muted-foreground italic">Belum ada barang ditambahkan.</TableCell>
+                        <TableCell colSpan={5} className="text-center py-4 text-muted-foreground italic">Belum ada barang ditambahkan.</TableCell>
                       </TableRow>
                     ) : (
                       items.map((item) => (
@@ -157,11 +163,14 @@ export function PurchaseOrderFormDialog({
                             <div className="text-xs text-muted-foreground font-normal">{item.barcode} · stok sekarang {item.stock}</div>
                           </TableCell>
                           <TableCell className="text-center">
-                            <NumberInput item={item} field="qty" onChange={changeField} className="h-8 w-20 mx-auto text-center" />
+                            <NumberInput item={item} field="qty" onChange={changeField} className="h-8 w-16 mx-auto text-center" />
                             <PcsHint item={item} />
                           </TableCell>
                           <TableCell className="text-center align-top">
-                            <NumberInput item={item} field="packSize" onChange={changeField} className="h-8 w-20 mx-auto text-center" />
+                            <UnitSelect item={item} onChange={changeUnit} />
+                          </TableCell>
+                          <TableCell className="text-center align-top">
+                            <NumberInput item={item} field="packSize" onChange={changeField} className="h-8 w-16 mx-auto text-center" />
                           </TableCell>
                           <TableCell className="text-center p-0">
                             <RemoveButton item={item} onRemove={removeItem} />
@@ -178,8 +187,8 @@ export function PurchaseOrderFormDialog({
                   <div className="text-center py-4 text-muted-foreground italic border rounded-md">Belum ada barang ditambahkan.</div>
                 ) : (
                   items.map((item) => (
-                    <div key={item.productId} className="flex items-center justify-between gap-2 p-3 border rounded-md">
-                      <div className="min-w-0">
+                    <div key={item.productId} className="flex flex-wrap items-center justify-between gap-2 p-3 border rounded-md">
+                      <div className="min-w-0 basis-full">
                         <div className="font-bold truncate">{item.name}</div>
                         <div className="text-xs text-slate-500">{item.barcode}</div>
                       </div>
@@ -187,9 +196,10 @@ export function PurchaseOrderFormDialog({
                         <NumberInput item={item} field="qty" onChange={changeField} className="h-8 w-16 text-center" />
                         <PcsHint item={item} />
                       </div>
+                      <UnitSelect item={item} onChange={changeUnit} />
                       <div className="shrink-0 text-center">
                         <NumberInput item={item} field="packSize" onChange={changeField} className="h-8 w-16 text-center" />
-                        <div className="text-[10px] text-muted-foreground">isi/box</div>
+                        <div className="text-[10px] text-muted-foreground">isi (pcs)</div>
                       </div>
                       <RemoveButton item={item} onRemove={removeItem} />
                     </div>
@@ -223,20 +233,37 @@ function NumberInput({
     <Input
       type="number"
       min="1"
-      aria-label={`${field === "qty" ? "Jumlah" : "Isi per box"} ${item.name}`}
+      aria-label={`${field === "qty" ? "Jumlah" : `Isi pcs per ${item.packUnit}`} ${item.name}`}
       className={className}
       value={item[field]}
+      // Pesanan per pcs: isinya pasti 1.
+      disabled={field === "packSize" && item.packUnit === "pcs"}
       onChange={(e) => onChange(item.productId, field, e.target.value)}
     />
   );
 }
 
-/** Untuk pesanan per box: tampilkan total pcs yang akan masuk stok. */
+function UnitSelect({ item, onChange }: { item: FormItem; onChange: (productId: string, unit: PackUnit) => void }) {
+  return (
+    <Select value={item.packUnit} onValueChange={(v) => v && onChange(item.productId, v as PackUnit)}>
+      <SelectTrigger aria-label={`Satuan ${item.name}`} className="h-8 w-24 mx-auto">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {PACK_UNITS.map((u) => (
+          <SelectItem key={u} value={u}>{u}</SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+/** Selain pcs: tampilkan total pcs yang akan masuk stok. */
 function PcsHint({ item }: { item: FormItem }) {
   const qty = Number(item.qty);
   const packSize = Number(item.packSize);
-  if (packSize <= 1 || !qty) return <div className="text-[10px] text-muted-foreground">pcs</div>;
-  return <div className="text-[10px] text-muted-foreground">box = {(qty * packSize).toLocaleString("id-ID")} pcs</div>;
+  if (item.packUnit === "pcs" || !qty || !packSize) return <div className="text-[10px] text-muted-foreground">{item.packUnit}</div>;
+  return <div className="text-[10px] text-muted-foreground">{item.packUnit} = {(qty * packSize).toLocaleString("id-ID")} pcs</div>;
 }
 
 function RemoveButton({ item, onRemove }: { item: FormItem; onRemove: (productId: string) => void }) {

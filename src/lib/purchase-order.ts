@@ -7,12 +7,13 @@ export type PurchaseOrderItem = {
   productId: string;
   name: string;
   barcode: string;
-  /** Jumlah dalam satuan pesanan: box bila packSize > 1, pcs bila 1. */
+  /** Jumlah dalam satuan pesanan (packUnit), mis. 2 dus. */
   quantity: number;
   receivedQty: number;
-  /** Isi per box dalam pcs (1 = dipesan per pcs). */
+  /** Isi per satuan pesanan dalam pcs (1 = dipesan per pcs). */
   packSize: number;
-  /** Harga modal per satuan pesanan (per box bila packSize > 1) saat diterima; null bila belum diterima. */
+  packUnit: PackUnit;
+  /** Harga modal per satuan pesanan (per dus/box/...) saat diterima; null bila belum diterima. */
   unitCost: number | null;
   /** Harga modal barang saat ini, per pcs (untuk isian awal di halaman terima). */
   cost: number;
@@ -31,7 +32,11 @@ export type PurchaseOrderDetail = {
   items: PurchaseOrderItem[];
 };
 
-/** 2 box isi 24 → "2 box (48 pcs)"; dipesan per pcs → "5 pcs". */
-export function formatPoQty(qty: number, packSize: number) {
-  return packSize > 1 ? `${qty} box (${(qty * packSize).toLocaleString("id-ID")} pcs)` : `${qty} pcs`;
+/** Satuan pesanan ke supplier. Selain pcs, isi per satuannya diketik di setiap baris PO. */
+export const PACK_UNITS = ["pcs", "renceng", "box", "dus", "krat"] as const;
+export type PackUnit = (typeof PACK_UNITS)[number];
+
+/** 2 dus isi 24 → "2 dus (48 pcs)"; dipesan per pcs → "5 pcs". */
+export function formatPoQty(qty: number, packSize: number, packUnit: string) {
+  return packUnit !== "pcs" ? `${qty} ${packUnit} (${(qty * packSize).toLocaleString("id-ID")} pcs)` : `${qty} pcs`;
 }

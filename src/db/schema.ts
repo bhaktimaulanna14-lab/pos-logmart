@@ -161,12 +161,14 @@ export const purchaseOrderItems = sqliteTable("purchase_order_items", {
   productId: text("product_id")
     .notNull()
     .references(() => products.id),
-  /** Jumlah dipesan/diterima dalam satuan pesanan: box bila packSize > 1, pcs bila 1. */
+  /** Jumlah dipesan/diterima dalam satuan pesanan (packUnit), mis. 2 dus. */
   quantity: integer("quantity").notNull(),
   receivedQty: integer("received_qty").notNull().default(0),
-  /** Isi per box dalam pcs (1 = dipesan per pcs). Stok bertambah quantity × packSize. */
+  /** Isi per satuan pesanan dalam pcs (1 = dipesan per pcs). Stok bertambah quantity × packSize. */
   packSize: integer("pack_size").notNull().default(1),
-  /** Harga modal per satuan pesanan (per box bila packSize > 1) saat diterima; null = tidak diisi / PO lama. */
+  /** Satuan pesanan: pcs, renceng, box, dus, krat (lihat PACK_UNITS di lib/purchase-order.ts). */
+  packUnit: text("pack_unit").notNull().default("pcs"),
+  /** Harga modal per satuan pesanan (per dus/box/... bila packSize > 1) saat diterima; null = tidak diisi / PO lama. */
   unitCost: integer("unit_cost"),
 });
 
