@@ -156,7 +156,9 @@ export default function ReceiveGoodsPage({
           <p className="text-muted-foreground mt-2">
             {po.poNumber} dari {po.supplierName} telah dikonfirmasi pada {receiveTime}.
             <br/><br/>
-            Stok produk telah diperbarui secara otomatis.
+            {totalReceiving === 0
+              ? "Tidak ada barang yang diterima, stok tidak berubah."
+              : "Stok produk telah diperbarui secara otomatis."}
           </p>
         </div>
 
@@ -235,7 +237,7 @@ export default function ReceiveGoodsPage({
                     <Input
                       type="number"
                       min={0}
-                      // max={item.quantity} -> removed max to allow over-receiving if desired, but user is warned
+                      aria-label={`Jumlah diterima ${item.name}`}
                       value={received}
                       onChange={(e) => handleQtyChange(item.id, e.target.value)}
                       className="w-24 mx-auto text-center font-bold"
@@ -295,6 +297,11 @@ export default function ReceiveGoodsPage({
                 );
               })}
             </ul>
+            {totalReceiving === 0 && (
+              <p className="text-sm mt-2 font-medium">
+                Tidak ada barang yang diterima: stok tidak berubah dan PO ini ditutup.
+              </p>
+            )}
             <p className="text-sm mt-2">Tetap konfirmasi dengan jumlah di atas?</p>
             <div className="flex gap-2 mt-2">
               <Button size="sm" variant="outline" onClick={() => setShowConfirmWarning(false)}>

@@ -15,7 +15,8 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, CheckCircle, XCircle, Package, Loader2, FileDown } from "lucide-react";
+import { ArrowLeft, CheckCircle, XCircle, Package, Loader2, FileDown, Pencil } from "lucide-react";
+import { PurchaseOrderFormDialog } from "../_components/po-form-dialog";
 
 
 export default function PurchaseOrderDetailPage({
@@ -27,6 +28,9 @@ export default function PurchaseOrderDetailPage({
   const [confirm, confirmDialog] = useConfirm();
   const [po, setPo] = useState<PurchaseOrderDetail | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isEditOpen, setIsEditOpen] = useState(false);
+  const [formKey, setFormKey] = useState(0); // naik tiap form dibuka: isian diambil ulang dari PO
+  const [reloadKey, setReloadKey] = useState(0); // naik setelah disimpan: PO dimuat ulang
 
   useEffect(() => {
     fetch(`/api/purchase-orders/${unwrappedParams.id}`)
@@ -35,7 +39,7 @@ export default function PurchaseOrderDetailPage({
         if(json.success) setPo(json.data);
         setIsLoading(false);
       });
-  }, [unwrappedParams.id]);
+  }, [unwrappedParams.id, reloadKey]);
 
   if (isLoading) {
     return (
@@ -140,6 +144,17 @@ export default function PurchaseOrderDetailPage({
                 <XCircle className="w-4 h-4" />
                 Batalkan PO
               </Button>
+              <Button
+                variant="outline"
+                className="flex items-center gap-2"
+                onClick={() => {
+                  setFormKey((k) => k + 1);
+                  setIsEditOpen(true);
+                }}
+              >
+                <Pencil className="w-4 h-4" />
+                Ubah PO
+              </Button>
               <Button className="flex items-center gap-2" asChild>
                 <Link href={`/purchase-orders/${unwrappedParams.id}/receive`}>
                   <CheckCircle className="w-4 h-4" />
@@ -234,6 +249,15 @@ export default function PurchaseOrderDetailPage({
           </Table>
         </div>
       </div>
+      {po.status === "dipesan" && (
+        <PurchaseOrderFormDialog
+          key={formKey}
+          open={isEditOpen}
+          onOpenChange={setIsEditOpen}
+          po={po}
+          onSaved={() => setReloadKey((k) => k + 1)}
+        />
+      )}
       {confirmDialog}
     </div>
   );

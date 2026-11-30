@@ -36,9 +36,7 @@ export async function POST(request: NextRequest) {
       qtyByProduct.set(item.productId, (qtyByProduct.get(item.productId) ?? 0) + qty);
       if (item.expiryDate && qty > 0) batches.push({ productId: item.productId, qty, expiryDate: item.expiryDate });
     }
-    if ([...qtyByProduct.values()].every((q) => q === 0)) {
-      throw new ApiError(400, "Isi jumlah diterima minimal untuk satu barang");
-    }
+    // Semua 0 tetap boleh: supplier tidak mengirim apa pun, PO ditutup tanpa menambah stok.
 
     db.transaction((tx) => {
       const po = tx.select().from(purchaseOrders).where(eq(purchaseOrders.id, poId)).get();

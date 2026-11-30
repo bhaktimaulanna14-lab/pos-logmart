@@ -13,6 +13,8 @@ export type PurchaseOrderItem = {
   unitCost: number | null;
   /** Harga modal barang saat ini (untuk isian awal di halaman terima). */
   cost: number;
+  /** Stok barang saat ini. */
+  stock: number;
 };
 
 export type PurchaseOrderDetail = {

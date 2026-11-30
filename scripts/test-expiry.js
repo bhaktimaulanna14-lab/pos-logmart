@@ -166,8 +166,32 @@ function client(cookie) {
   costDb.close();
   check("terima PO: modal barang & PO tercatat", r.status === 200 && newCost === 1234 && unitCost === 1234, `${r.status} cost ${newCost} unit ${unitCost}`);
 
-  // Retur supplier banyak barang
+  // Ubah PO yang belum diterima: ubah jumlah, tambah barang, hapus barang
   const stockOf = (id) => new Database(file, { readonly: true }).prepare("select stock_qty s from products where id = ?").get(id).s;
+  const poItemsOf = (id) => new Database(file, { readonly: true }).prepare("select product_id p, quantity q from purchase_order_items where purchase_order_id = ? order by product_id").all(id);
+  r = await mgr.post("/api/purchase-orders", { supplierName: "Uji Supplier", orderDate: "2026-11-23", items: [{ productId: P.id, qty: 2 }] });
+  const po3 = r.json?.data?.id;
+  r = await mgr.patch(`/api/purchase-orders/${po3}`, { action: "update", supplierName: "Supplier Baru", orderDate: "2026-11-24", items: [{ productId: P.id, qty: 0 }] });
+  check("ubah PO: jumlah 0 ditolak", r.status === 400, r.json?.message);
+  r = await mgr.patch(`/api/purchase-orders/${po3}`, { action: "update", supplierName: "Supplier Baru", orderDate: "2026-11-24", items: [{ productId: P.id, qty: 7 }, { productId: Q.id, qty: 3 }] });
+  const afterAdd = poItemsOf(po3).map((i) => `${i.p === P.id ? "P" : "Q"}:${i.q}`).sort().join(",");
+  check("ubah PO: jumlah berubah + barang baru", r.status === 200 && afterAdd === "P:7,Q:3", `${r.status} ${r.json?.message} ${afterAdd}`);
+  r = await mgr.patch(`/api/purchase-orders/${po3}`, { action: "update", supplierName: "Supplier Baru", orderDate: "2026-11-24", items: [{ productId: Q.id, qty: 3 }] });
+  const afterRemove = poItemsOf(po3).map((i) => `${i.p === P.id ? "P" : "Q"}:${i.q}`).join(",");
+  const po3Row = new Database(file, { readonly: true }).prepare("select supplier_name s, order_date d from purchase_orders where id = ?").get(po3);
+  check("ubah PO: barang dihapus, data PO tersimpan", r.status === 200 && afterRemove === "Q:3" && po3Row.s === "Supplier Baru" && po3Row.d === "2026-11-24", `${afterRemove} ${JSON.stringify(po3Row)}`);
+  r = await kasir.patch(`/api/purchase-orders/${po3}`, { action: "update", supplierName: "x", orderDate: "2026-11-24", items: [{ productId: Q.id, qty: 1 }] });
+  check("ubah PO: kasir ditolak", r.status === 403, r.status);
+
+  // Terima PO dengan semua barang 0 (supplier tidak mengirim): diproses, stok tidak berubah, PO tertutup
+  const qBefore = stockOf(Q.id);
+  r = await mgr.post("/api/purchase-orders/receive", { poId: po3, receivedItems: [{ productId: Q.id, qty: 0 }] });
+  const po3Status = new Database(file, { readonly: true }).prepare("select status s from purchase_orders where id = ?").get(po3).s;
+  check("terima PO semua 0: diproses tanpa ubah stok", r.status === 200 && stockOf(Q.id) === qBefore && po3Status === "diterima", `${r.status} ${r.json?.message} ${po3Status}`);
+  r = await mgr.patch(`/api/purchase-orders/${po3}`, { action: "update", supplierName: "x", orderDate: "2026-11-24", items: [{ productId: Q.id, qty: 1 }] });
+  check("ubah PO: yang sudah diterima ditolak", r.status === 400, r.json?.message);
+
+  // Retur supplier banyak barang
   const [p0, q0] = [stockOf(P.id), stockOf(Q.id)];
   r = await mgr.post("/api/returns/purchase", { supplierName: "Uji Supplier", reason: "rusak", items: [{ productId: P.id, quantity: 1 }, { productId: Q.id, quantity: 999 }] });
   check("retur multi: satu stok kurang = semua batal", r.status === 400 && stockOf(P.id) === p0, `${r.status} ${stockOf(P.id)}`);
