@@ -10,7 +10,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ProductSearch, type ProductOption } from "@/components/ProductSearch";
 import type { PurchaseOrderDetail } from "@/lib/purchase-order";
 
-type FormItem = { productId: string; name: string; barcode: string; stock: number; qty: number | "" };
+/** qty = jumlah box (atau pcs bila packSize 1); packSize = isi per box. */
+type FormItem = { productId: string; name: string; barcode: string; stock: number; qty: number | ""; packSize: number | "" };
 
 const today = () => new Date().toISOString().split("T")[0];
 
@@ -31,7 +32,7 @@ export function PurchaseOrderFormDialog({
   const [orderDate, setOrderDate] = useState(po?.orderDate ?? today());
   const [notes, setNotes] = useState(po?.notes ?? "");
   const [items, setItems] = useState<FormItem[]>(
-    po?.items.map((i) => ({ productId: i.productId, name: i.name, barcode: i.barcode, stock: i.stock, qty: i.quantity })) ?? []
+    po?.items.map((i) => ({ productId: i.productId, name: i.name, barcode: i.barcode, stock: i.stock, qty: i.quantity, packSize: i.packSize })) ?? []
   );
   const [errorMessage, setErrorMessage] = useState("");
   const [isSaving, setIsSaving] = useState(false);
@@ -41,13 +42,13 @@ export function PurchaseOrderFormDialog({
     setItems((list) => {
       const existing = list.find((i) => i.productId === product.id);
       if (existing) return list.map((i) => (i === existing ? { ...i, qty: (Number(i.qty) || 0) + 1 } : i));
-      return [...list, { productId: product.id, name: product.name, barcode: product.barcode, stock: product.stock, qty: 1 }];
+      return [...list, { productId: product.id, name: product.name, barcode: product.barcode, stock: product.stock, qty: 1, packSize: 1 }];
     });
   };
 
-  const changeQty = (productId: string, value: string) => {
-    const qty = value === "" ? "" : Math.max(0, Math.floor(Number(value) || 0));
-    setItems((list) => list.map((i) => (i.productId === productId ? { ...i, qty } : i)));
+  const changeField = (productId: string, field: "qty" | "packSize", value: string) => {
+    const n = value === "" ? "" : Math.max(0, Math.floor(Number(value) || 0));
+    setItems((list) => list.map((i) => (i.productId === productId ? { ...i, [field]: n } : i)));
   };
 
   const removeItem = (productId: string) => setItems((list) => list.filter((i) => i.productId !== productId));
@@ -60,6 +61,9 @@ export function PurchaseOrderFormDialog({
     if (items.some((i) => !Number.isInteger(Number(i.qty)) || Number(i.qty) <= 0)) {
       return setErrorMessage("Jumlah setiap barang harus lebih dari 0.");
     }
+    if (items.some((i) => !Number.isInteger(Number(i.packSize)) || Number(i.packSize) <= 0)) {
+      return setErrorMessage("Isi per box minimal 1 (isi 1 bila dipesan per pcs).");
+    }
 
     setIsSaving(true);
     try {
@@ -67,7 +71,7 @@ export function PurchaseOrderFormDialog({
         supplierName,
         orderDate,
         notes,
-        items: items.map((i) => ({ productId: i.productId, qty: Number(i.qty) })),
+        items: items.map((i) => ({ productId: i.productId, qty: Number(i.qty), packSize: Number(i.packSize) })),
       };
       const res = await fetch(isEdit ? `/api/purchase-orders/${po.id}` : "/api/purchase-orders", {
         method: isEdit ? "PATCH" : "POST",
@@ -125,7 +129,7 @@ export function PurchaseOrderFormDialog({
               <Label className="text-xs text-muted-foreground">Cari barang — ketik nama atau scan/ketik barcode lalu Enter</Label>
               <ProductSearch onSelect={addItem} />
               <p className="text-xs text-muted-foreground">
-                Barang yang sama dipilih lagi akan menambah jumlahnya. Jumlah bisa diubah di tabel.
+                Barang yang sama dipilih lagi akan menambah jumlahnya. Untuk pesanan per box, isi kolom Isi/box (mis. 24); biarkan 1 bila per pcs.
               </p>
             </div>
 
@@ -135,14 +139,15 @@ export function PurchaseOrderFormDialog({
                   <TableHeader className="bg-slate-50 sticky top-0">
                     <TableRow>
                       <TableHead>Nama Barang</TableHead>
-                      <TableHead className="text-center w-24">Qty</TableHead>
+                      <TableHead className="text-center w-24">Jumlah</TableHead>
+                      <TableHead className="text-center w-24">Isi/box</TableHead>
                       <TableHead className="w-12 text-center"></TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {items.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={3} className="text-center py-4 text-muted-foreground italic">Belum ada barang ditambahkan.</TableCell>
+                        <TableCell colSpan={4} className="text-center py-4 text-muted-foreground italic">Belum ada barang ditambahkan.</TableCell>
                       </TableRow>
                     ) : (
                       items.map((item) => (
@@ -152,7 +157,11 @@ export function PurchaseOrderFormDialog({
                             <div className="text-xs text-muted-foreground font-normal">{item.barcode} · stok sekarang {item.stock}</div>
                           </TableCell>
                           <TableCell className="text-center">
-                            <QtyInput item={item} onChange={changeQty} className="h-8 w-20 mx-auto text-center" />
+                            <NumberInput item={item} field="qty" onChange={changeField} className="h-8 w-20 mx-auto text-center" />
+                            <PcsHint item={item} />
+                          </TableCell>
+                          <TableCell className="text-center align-top">
+                            <NumberInput item={item} field="packSize" onChange={changeField} className="h-8 w-20 mx-auto text-center" />
                           </TableCell>
                           <TableCell className="text-center p-0">
                             <RemoveButton item={item} onRemove={removeItem} />
@@ -174,7 +183,14 @@ export function PurchaseOrderFormDialog({
                         <div className="font-bold truncate">{item.name}</div>
                         <div className="text-xs text-slate-500">{item.barcode}</div>
                       </div>
-                      <QtyInput item={item} onChange={changeQty} className="h-8 w-20 text-center shrink-0" />
+                      <div className="shrink-0 text-center">
+                        <NumberInput item={item} field="qty" onChange={changeField} className="h-8 w-16 text-center" />
+                        <PcsHint item={item} />
+                      </div>
+                      <div className="shrink-0 text-center">
+                        <NumberInput item={item} field="packSize" onChange={changeField} className="h-8 w-16 text-center" />
+                        <div className="text-[10px] text-muted-foreground">isi/box</div>
+                      </div>
                       <RemoveButton item={item} onRemove={removeItem} />
                     </div>
                   ))
@@ -195,17 +211,32 @@ export function PurchaseOrderFormDialog({
   );
 }
 
-function QtyInput({ item, onChange, className }: { item: FormItem; onChange: (productId: string, value: string) => void; className: string }) {
+function NumberInput({
+  item, field, onChange, className,
+}: {
+  item: FormItem;
+  field: "qty" | "packSize";
+  onChange: (productId: string, field: "qty" | "packSize", value: string) => void;
+  className: string;
+}) {
   return (
     <Input
       type="number"
       min="1"
-      aria-label={`Jumlah ${item.name}`}
+      aria-label={`${field === "qty" ? "Jumlah" : "Isi per box"} ${item.name}`}
       className={className}
-      value={item.qty}
-      onChange={(e) => onChange(item.productId, e.target.value)}
+      value={item[field]}
+      onChange={(e) => onChange(item.productId, field, e.target.value)}
     />
   );
+}
+
+/** Untuk pesanan per box: tampilkan total pcs yang akan masuk stok. */
+function PcsHint({ item }: { item: FormItem }) {
+  const qty = Number(item.qty);
+  const packSize = Number(item.packSize);
+  if (packSize <= 1 || !qty) return <div className="text-[10px] text-muted-foreground">pcs</div>;
+  return <div className="text-[10px] text-muted-foreground">box = {(qty * packSize).toLocaleString("id-ID")} pcs</div>;
 }
 
 function RemoveButton({ item, onRemove }: { item: FormItem; onRemove: (productId: string) => void }) {

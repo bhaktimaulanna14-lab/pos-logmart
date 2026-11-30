@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { purchaseOrders, purchaseOrderItems, products, users } from "@/db/schema";
 import { requireSession, ApiError, errorResponse } from "@/lib/api-auth";
 import { STORE_INFO } from "@/lib/print-receipt";
+import { formatPoQty } from "@/lib/purchase-order";
 
 const STATUS_LABEL: Record<string, string> = { dipesan: "Dipesan", diterima: "Diterima", dibatalkan: "DIBATALKAN" };
 
@@ -31,7 +32,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     if (!po) throw new ApiError(404, "PO tidak ditemukan");
 
     const items = await db
-      .select({ barcode: products.barcode, name: products.name, quantity: purchaseOrderItems.quantity })
+      .select({ barcode: products.barcode, name: products.name, quantity: purchaseOrderItems.quantity, packSize: purchaseOrderItems.packSize })
       .from(purchaseOrderItems)
       .innerJoin(products, eq(purchaseOrderItems.productId, products.id))
       .where(eq(purchaseOrderItems.purchaseOrderId, id))
@@ -70,8 +71,8 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     const cols = [
       { title: "No", w: 30, align: "center" as const },
       { title: "Barcode", w: 120, align: "left" as const },
-      { title: "Nama Barang", w: width - 30 - 120 - 70, align: "left" as const },
-      { title: "Jumlah", w: 70, align: "right" as const },
+      { title: "Nama Barang", w: width - 30 - 120 - 120, align: "left" as const },
+      { title: "Jumlah", w: 120, align: "right" as const },
     ];
     const drawRow = (cells: string[], bold: boolean) => {
       doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(10);
@@ -91,9 +92,9 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
 
     doc.moveDown(1);
     drawRow(cols.map((c) => c.title), true);
-    items.forEach((it, i) => drawRow([String(i + 1), it.barcode, it.name, it.quantity.toLocaleString("id-ID")], false));
-    const totalQty = items.reduce((s, it) => s + it.quantity, 0);
-    drawRow(["", "", `Total (${items.length} jenis barang)`, totalQty.toLocaleString("id-ID")], true);
+    items.forEach((it, i) => drawRow([String(i + 1), it.barcode, it.name, formatPoQty(it.quantity, it.packSize)], false));
+    const totalPcs = items.reduce((s, it) => s + it.quantity * it.packSize, 0);
+    drawRow(["", "", `Total (${items.length} jenis barang)`, `${totalPcs.toLocaleString("id-ID")} pcs`], true);
 
     if (po.notes) {
       doc.moveDown(1).font("Helvetica-Bold").text("Catatan:", left).font("Helvetica").text(po.notes, { width });

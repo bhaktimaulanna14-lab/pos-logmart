@@ -1,0 +1,1 @@
+ALTER TABLE `purchase_order_items` ADD `pack_size` integer DEFAULT 1 NOT NULL;

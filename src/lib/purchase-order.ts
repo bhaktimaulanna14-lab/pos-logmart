@@ -7,11 +7,14 @@ export type PurchaseOrderItem = {
   productId: string;
   name: string;
   barcode: string;
+  /** Jumlah dalam satuan pesanan: box bila packSize > 1, pcs bila 1. */
   quantity: number;
   receivedQty: number;
-  /** Harga modal per unit saat diterima; null bila belum diterima. */
+  /** Isi per box dalam pcs (1 = dipesan per pcs). */
+  packSize: number;
+  /** Harga modal per satuan pesanan (per box bila packSize > 1) saat diterima; null bila belum diterima. */
   unitCost: number | null;
-  /** Harga modal barang saat ini (untuk isian awal di halaman terima). */
+  /** Harga modal barang saat ini, per pcs (untuk isian awal di halaman terima). */
   cost: number;
   /** Stok barang saat ini. */
   stock: number;
@@ -27,3 +30,8 @@ export type PurchaseOrderDetail = {
   notes: string | null;
   items: PurchaseOrderItem[];
 };
+
+/** 2 box isi 24 → "2 box (48 pcs)"; dipesan per pcs → "5 pcs". */
+export function formatPoQty(qty: number, packSize: number) {
+  return packSize > 1 ? `${qty} box (${(qty * packSize).toLocaleString("id-ID")} pcs)` : `${qty} pcs`;
+}

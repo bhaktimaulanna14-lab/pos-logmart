@@ -16,11 +16,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ChevronRight, ChevronDown, PackageCheck, Search, Download, Loader2 } from "lucide-react";
 
-import type { PurchaseOrderDetail, PurchaseOrderItem } from "@/lib/purchase-order";
+import { formatPoQty, type PurchaseOrderDetail, type PurchaseOrderItem } from "@/lib/purchase-order";
 
 // Riwayat PO: item tanpa harga modal.
 type HistoryPO = Omit<PurchaseOrderDetail, "items"> & {
-  items: Pick<PurchaseOrderItem, "id" | "productId" | "name" | "barcode" | "quantity" | "receivedQty">[];
+  items: Pick<PurchaseOrderItem, "id" | "productId" | "name" | "barcode" | "quantity" | "receivedQty" | "packSize">[];
 };
 
 export default function PurchaseOrderHistoryPage() {
@@ -170,8 +170,8 @@ export default function PurchaseOrderHistoryPage() {
                                     <TableRow key={item.id}>
                                       <TableCell className="font-medium">{item.name}</TableCell>
                                       <TableCell className="text-muted-foreground">{item.barcode}</TableCell>
-                                      <TableCell className="text-center">{item.quantity}</TableCell>
-                                      <TableCell className="text-center font-bold">{item.receivedQty}</TableCell>
+                                      <TableCell className="text-center">{formatPoQty(item.quantity, item.packSize)}</TableCell>
+                                      <TableCell className="text-center font-bold">{formatPoQty(item.receivedQty, item.packSize)}</TableCell>
                                       <TableCell className="text-center">
                                         {diff === 0 ? (
                                           <Badge variant="outline" className="text-green-600 bg-green-50 border-green-200 text-[10px]">Lengkap</Badge>
@@ -266,8 +266,8 @@ export default function PurchaseOrderHistoryPage() {
                           </div>
                           <div className="flex items-center justify-between mt-1">
                             <div className="text-xs">
-                              Pesan: <span className="font-medium text-slate-700">{item.quantity}</span> | 
-                              Terima: <span className="font-bold text-brand-green ml-1">{item.receivedQty}</span>
+                              Pesan: <span className="font-medium text-slate-700">{formatPoQty(item.quantity, item.packSize)}</span> | 
+                              Terima: <span className="font-bold text-brand-green ml-1">{formatPoQty(item.receivedQty, item.packSize)}</span>
                             </div>
                             <div>
                               {diff === 0 ? (

@@ -3,7 +3,8 @@ import { db } from "@/db";
 import { purchaseOrders, purchaseOrderItems, products } from "@/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import { randomUUID } from "crypto";
-import { requireSession, toInt, ApiError, errorResponse } from "@/lib/api-auth";
+import { requireSession, ApiError, errorResponse } from "@/lib/api-auth";
+import { parsePoItems } from "@/lib/po-items";
 
 export async function GET(
   request: NextRequest,
@@ -37,6 +38,7 @@ export async function GET(
         barcode: products.barcode,
         quantity: purchaseOrderItems.quantity,
         receivedQty: purchaseOrderItems.receivedQty,
+        packSize: purchaseOrderItems.packSize,
         unitCost: purchaseOrderItems.unitCost,
         cost: products.cost,
         stock: products.stockQty,
@@ -113,23 +115,16 @@ export async function PATCH(
 function updatePurchaseOrder(id: string, body: { supplierName?: unknown; orderDate?: unknown; notes?: unknown; items?: unknown }) {
   const supplierName = String(body.supplierName ?? "").trim();
   const orderDate = String(body.orderDate ?? "");
-  if (!supplierName || !orderDate || !Array.isArray(body.items) || body.items.length === 0) {
-    throw new ApiError(400, "Data tidak lengkap");
-  }
-  const qtyByProduct = new Map<string, number>();
-  for (const item of body.items as { productId?: string; qty?: unknown }[]) {
-    const qty = toInt(item?.qty, 1);
-    if (!item?.productId || qty === null) throw new ApiError(400, "Jumlah pesanan harus bilangan bulat lebih dari 0");
-    qtyByProduct.set(item.productId, (qtyByProduct.get(item.productId) ?? 0) + qty);
-  }
+  if (!supplierName || !orderDate) throw new ApiError(400, "Data tidak lengkap");
+  const lines = parsePoItems(body.items);
 
   db.transaction((tx) => {
     const po = tx.select({ status: purchaseOrders.status }).from(purchaseOrders).where(eq(purchaseOrders.id, id)).get();
     if (!po) throw new ApiError(404, "PO tidak ditemukan");
     if (po.status !== "dipesan") throw new ApiError(400, "Hanya PO yang belum diterima yang bisa diubah");
 
-    const found = tx.select({ id: products.id }).from(products).where(inArray(products.id, [...qtyByProduct.keys()])).all();
-    if (found.length !== qtyByProduct.size) throw new ApiError(400, "Ada barang yang tidak ditemukan");
+    const found = tx.select({ id: products.id }).from(products).where(inArray(products.id, [...lines.keys()])).all();
+    if (found.length !== lines.size) throw new ApiError(400, "Ada barang yang tidak ditemukan");
 
     tx.update(purchaseOrders)
       .set({ supplierName, orderDate, notes: body.notes ? String(body.notes) : null })
@@ -138,14 +133,14 @@ function updatePurchaseOrder(id: string, body: { supplierName?: unknown; orderDa
 
     const current = tx.select().from(purchaseOrderItems).where(eq(purchaseOrderItems.purchaseOrderId, id)).all();
     for (const item of current) {
-      const qty = qtyByProduct.get(item.productId);
-      if (qty === undefined) tx.delete(purchaseOrderItems).where(eq(purchaseOrderItems.id, item.id)).run();
-      else if (qty !== item.quantity) tx.update(purchaseOrderItems).set({ quantity: qty }).where(eq(purchaseOrderItems.id, item.id)).run();
-      qtyByProduct.delete(item.productId);
+      const line = lines.get(item.productId);
+      if (!line) tx.delete(purchaseOrderItems).where(eq(purchaseOrderItems.id, item.id)).run();
+      else tx.update(purchaseOrderItems).set({ quantity: line.qty, packSize: line.packSize }).where(eq(purchaseOrderItems.id, item.id)).run();
+      lines.delete(item.productId);
     }
     // Yang tersisa adalah barang baru.
-    for (const [productId, quantity] of qtyByProduct) {
-      tx.insert(purchaseOrderItems).values({ id: randomUUID(), purchaseOrderId: id, productId, quantity, receivedQty: 0 }).run();
+    for (const [productId, { qty, packSize }] of lines) {
+      tx.insert(purchaseOrderItems).values({ id: randomUUID(), purchaseOrderId: id, productId, quantity: qty, packSize, receivedQty: 0 }).run();
     }
   });
 }

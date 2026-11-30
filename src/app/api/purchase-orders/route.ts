@@ -3,7 +3,8 @@ import { db } from "@/db";
 import { purchaseOrders, purchaseOrderItems, products } from "@/db/schema";
 import { randomUUID } from "crypto";
 import { inArray } from "drizzle-orm";
-import { requireSession, toInt, ApiError, errorResponse } from "@/lib/api-auth";
+import { requireSession, ApiError, errorResponse } from "@/lib/api-auth";
+import { parsePoItems } from "@/lib/po-items";
 
 export async function POST(request: NextRequest) {
   try {
@@ -14,17 +15,8 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { supplierName, items, notes, orderDate } = body;
 
-    if (!String(supplierName || "").trim() || !Array.isArray(items) || items.length === 0 || !orderDate) {
-      throw new ApiError(400, "Data tidak lengkap");
-    }
-
-    // Gabungkan barang yang sama dan pastikan qty valid.
-    const qtyByProduct = new Map<string, number>();
-    for (const item of items) {
-      const qty = toInt(item?.qty, 1);
-      if (!item?.productId || qty === null) throw new ApiError(400, "Jumlah pesanan harus bilangan bulat lebih dari 0");
-      qtyByProduct.set(item.productId, (qtyByProduct.get(item.productId) ?? 0) + qty);
-    }
+    if (!String(supplierName || "").trim() || !orderDate) throw new ApiError(400, "Data tidak lengkap");
+    const lines = parsePoItems(items);
 
     const poId = randomUUID();
     const poNumber = `PO-${Date.now().toString().slice(-6)}`;
@@ -33,9 +25,9 @@ export async function POST(request: NextRequest) {
       const found = tx
         .select({ id: products.id })
         .from(products)
-        .where(inArray(products.id, [...qtyByProduct.keys()]))
+        .where(inArray(products.id, [...lines.keys()]))
         .all();
-      if (found.length !== qtyByProduct.size) throw new ApiError(400, "Ada barang yang tidak ditemukan");
+      if (found.length !== lines.size) throw new ApiError(400, "Ada barang yang tidak ditemukan");
 
       tx.insert(purchaseOrders).values({
         id: poId,
@@ -47,12 +39,13 @@ export async function POST(request: NextRequest) {
         notes: notes || null,
       }).run();
 
-      for (const [productId, qty] of qtyByProduct) {
+      for (const [productId, { qty, packSize }] of lines) {
         tx.insert(purchaseOrderItems).values({
           id: randomUUID(),
           purchaseOrderId: poId,
           productId,
           quantity: qty,
+          packSize,
           receivedQty: 0,
         }).run();
       }

@@ -2,7 +2,7 @@
 
 import { useConfirm } from "@/components/confirm-dialog";
 import { formatRupiah, formatTanggal } from "@/lib/format";
-import type { PurchaseOrderDetail, PurchaseOrderStatus } from "@/lib/purchase-order";
+import { formatPoQty, type PurchaseOrderDetail, type PurchaseOrderStatus } from "@/lib/purchase-order";
 import { use, useState, useEffect } from "react";
 import Link from "next/link";
 import {
@@ -65,8 +65,9 @@ export default function PurchaseOrderDetailPage({
     );
   }
 
-  const totalItems = po.items?.reduce((sum, item) => sum + item.quantity, 0) || 0;
-  const totalReceived = po.items?.reduce((sum, item) => sum + item.receivedQty, 0) || 0;
+  // Progres dihitung dalam pcs agar pesanan per box dan per pcs bisa dijumlah.
+  const totalItems = po.items.reduce((sum, item) => sum + item.quantity * item.packSize, 0);
+  const totalReceived = po.items.reduce((sum, item) => sum + item.receivedQty * item.packSize, 0);
 
   const statusVariant: Record<PurchaseOrderStatus, "outline" | "secondary" | "destructive"> = {
     dipesan: "outline",
@@ -173,7 +174,7 @@ export default function PurchaseOrderDetailPage({
           <div className="flex justify-between text-sm">
             <span className="text-muted-foreground">Progress Penerimaan</span>
             <span className="font-medium">
-              {totalReceived} dari {totalItems} item
+              {totalReceived.toLocaleString("id-ID")} dari {totalItems.toLocaleString("id-ID")} pcs
             </span>
           </div>
           <div className="w-full bg-secondary h-2 rounded-full overflow-hidden">
@@ -217,12 +218,10 @@ export default function PurchaseOrderDetailPage({
                     <TableRow key={item.id}>
                       <TableCell className="font-medium">{item.name}</TableCell>
                       <TableCell className="font-mono text-sm">{item.barcode}</TableCell>
-                      <TableCell className="text-center">{item.quantity}</TableCell>
-                      <TableCell className="text-center">
-                        {item.receivedQty}
-                      </TableCell>
+                      <TableCell className="text-center">{formatPoQty(item.quantity, item.packSize)}</TableCell>
+                      <TableCell className="text-center">{formatPoQty(item.receivedQty, item.packSize)}</TableCell>
                       <TableCell className="text-right">
-                        {item.unitCost == null ? "-" : formatRupiah(item.unitCost)}
+                        {item.unitCost == null ? "-" : `${formatRupiah(item.unitCost)}${item.packSize > 1 ? " / box" : ""}`}
                       </TableCell>
                       <TableCell className="text-center">
                         {po.status === "dipesan" ? (

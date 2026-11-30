@@ -191,6 +191,27 @@ function client(cookie) {
   r = await mgr.patch(`/api/purchase-orders/${po3}`, { action: "update", supplierName: "x", orderDate: "2026-11-24", items: [{ productId: Q.id, qty: 1 }] });
   check("ubah PO: yang sudah diterima ditolak", r.status === 400, r.json?.message);
 
+  // Pesan per box: 2 box isi 24 = 48 pcs; harga modal per box dibagi isi
+  r = await mgr.post("/api/purchase-orders", { supplierName: "Uji Supplier", orderDate: "2026-11-30", items: [{ productId: P.id, qty: 2, packSize: 0 }] });
+  check("PO box: isi 0 ditolak", r.status === 400, r.json?.message);
+  r = await mgr.post("/api/purchase-orders", { supplierName: "Uji Supplier", orderDate: "2026-11-30", items: [{ productId: P.id, qty: 1, packSize: 12 }] });
+  const po4 = r.json?.data?.id;
+  r = await mgr.patch(`/api/purchase-orders/${po4}`, { action: "update", supplierName: "Uji Supplier", orderDate: "2026-11-30", items: [{ productId: P.id, qty: 2, packSize: 24 }] });
+  const po4Item = new Database(file, { readonly: true }).prepare("select quantity q, pack_size k from purchase_order_items where purchase_order_id = ?").get(po4);
+  check("PO box: ubah jumlah & isi box", r.status === 200 && po4Item.q === 2 && po4Item.k === 24, JSON.stringify(po4Item));
+  r = await mgr.post("/api/purchase-orders/receive", { poId: po4, receivedItems: [{ productId: P.id, qty: 3 }] });
+  check("PO box: terima melebihi pesanan (box) ditolak", r.status === 400, r.json?.message);
+  const pBefore = stockOf(P.id);
+  r = await mgr.post("/api/purchase-orders/receive", { poId: po4, receivedItems: [{ productId: P.id, qty: 2, cost: 24000, expiryDate: "2031-01-01" }] });
+  const boxDb = new Database(file, { readonly: true });
+  const pCost = boxDb.prepare("select cost from products where id = ?").get(P.id).cost;
+  const po4Unit = boxDb.prepare("select unit_cost u, received_qty r from purchase_order_items where purchase_order_id = ?").get(po4);
+  const mv = boxDb.prepare("select qty_change q from stock_movements where reference_id = ? and type = 'penerimaan'").get(po4);
+  boxDb.close();
+  check("PO box: stok +48 pcs, modal per pcs 1000", r.status === 200 && stockOf(P.id) === pBefore + 48 && pCost === 1000 && mv?.q === 48, `${r.json?.message} stok ${stockOf(P.id) - pBefore} modal ${pCost} gerak ${mv?.q}`);
+  check("PO box: harga per box & jumlah box tercatat di PO", po4Unit.u === 24000 && po4Unit.r === 2, JSON.stringify(po4Unit));
+  check("PO box: kadaluarsa dicatat dalam pcs", (await bstr()).includes("2031-01-01:48:po"), await bstr());
+
   // Retur supplier banyak barang
   const [p0, q0] = [stockOf(P.id), stockOf(Q.id)];
   r = await mgr.post("/api/returns/purchase", { supplierName: "Uji Supplier", reason: "rusak", items: [{ productId: P.id, quantity: 1 }, { productId: Q.id, quantity: 999 }] });

@@ -97,6 +97,9 @@ db.transaction(() => {
   // 3e. Harga modal dari supplier per barang saat PO diterima
   if (!hasColumn("purchase_order_items", "unit_cost")) run("tambah kolom purchase_order_items.unit_cost", "ALTER TABLE purchase_order_items ADD unit_cost integer");
 
+  // 3f. Isi per box pada baris PO (1 = pesan per pcs; PO lama otomatis 1)
+  if (!hasColumn("purchase_order_items", "pack_size")) run("tambah kolom purchase_order_items.pack_size", "ALTER TABLE purchase_order_items ADD pack_size integer DEFAULT 1 NOT NULL");
+
   // 4. Index (mempercepat laporan, pencarian, dan kasir)
   const indexes = [
     "CREATE UNIQUE INDEX IF NOT EXISTS purchase_returns_return_number_unique ON purchase_returns (return_number)",

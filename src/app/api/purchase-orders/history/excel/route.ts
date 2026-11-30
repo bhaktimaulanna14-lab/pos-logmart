@@ -24,6 +24,7 @@ export async function GET() {
         productName: products.name,
         orderedQty: purchaseOrderItems.quantity,
         receivedQty: purchaseOrderItems.receivedQty,
+        packSize: purchaseOrderItems.packSize,
         createdBy: users.name,
       })
       .from(purchaseOrderItems)
@@ -40,8 +41,11 @@ export async function GET() {
       { header: "Status", key: "status", width: 15 },
       { header: "Tanggal Terima", key: "receivedAt", width: 20 },
       { header: "Nama Barang", key: "productName", width: 30 },
+      // Qty Pesan/Terima dalam box bila Isi per Box > 1, selain itu pcs.
+      { header: "Isi per Box", key: "packSize", width: 12 },
       { header: "Qty Pesan", key: "orderedQty", width: 15 },
       { header: "Qty Terima", key: "receivedQty", width: 15 },
+      { header: "Total Pcs Diterima", key: "receivedPcs", width: 18 },
       { header: "Dibuat Oleh", key: "createdBy", width: 20 },
     ];
 
@@ -52,8 +56,10 @@ export async function GET() {
       status: po.status.toUpperCase(),
       receivedAt: po.receivedAt ? new Date(po.receivedAt).toLocaleDateString("id-ID") : "-",
       productName: po.productName,
+      packSize: po.packSize,
       orderedQty: po.orderedQty,
       receivedQty: po.receivedQty,
+      receivedPcs: po.receivedQty * po.packSize,
       createdBy: po.createdBy || "-",
     }));
 
