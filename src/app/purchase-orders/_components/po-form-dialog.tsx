@@ -104,7 +104,7 @@ export function PurchaseOrderFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[680px]">
+      <DialogContent className="sm:max-w-[760px] max-h-[92vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{isEdit ? `Ubah ${po.poNumber}` : "Buat Purchase Order Baru"}</DialogTitle>
         </DialogHeader>
@@ -112,7 +112,7 @@ export function PurchaseOrderFormDialog({
           {errorMessage && (
             <div role="alert" className="p-3 bg-red-50 text-red-600 text-sm rounded-md border border-red-200">{errorMessage}</div>
           )}
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="supplier">Nama Supplier</Label>
               <Input id="supplier" placeholder="Contoh: PT Sumber Rejeki" value={supplierName} onChange={(e) => setSupplierName(e.target.value)} />
@@ -128,80 +128,75 @@ export function PurchaseOrderFormDialog({
             <Input id="notes" placeholder="Catatan opsional..." value={notes} onChange={(e) => setNotes(e.target.value)} />
           </div>
 
-          <div className="space-y-3 pt-2">
+          <div className="space-y-2 pt-2">
             <Label>Daftar Barang Pesanan</Label>
-            <div className="space-y-1">
-              <Label className="text-xs text-muted-foreground">Cari barang — ketik nama atau scan/ketik barcode lalu Enter</Label>
-              <ProductSearch onSelect={addItem} />
-              <p className="text-xs text-muted-foreground">
-                Barang yang sama dipilih lagi akan menambah jumlahnya. Pilih satuan (pcs, renceng, box, dus, krat); selain pcs, isi jumlah pcs per satuannya (mis. 1 dus = 24).
-              </p>
-            </div>
+            <ProductSearch onSelect={addItem} />
+            <p className="text-xs text-muted-foreground">
+              Ketik nama atau scan barcode lalu Enter. Selain pcs, isi berapa pcs dalam 1 satuan (mis. 1 dus = 24).
+            </p>
 
-            <div className="mt-4 max-h-[200px] overflow-y-auto">
-              <div className="hidden md:block border rounded-md">
-                <Table>
-                  <TableHeader className="bg-slate-50 sticky top-0">
+            <div className="rounded-md border md:max-h-[45vh] md:overflow-y-auto">
+              <Table className="hidden md:table">
+                <TableHeader className="bg-slate-50 sticky top-0 z-10">
+                  <TableRow>
+                    <TableHead>Nama Barang</TableHead>
+                    <TableHead className="text-center w-20">Jumlah</TableHead>
+                    <TableHead className="text-center w-28">Satuan</TableHead>
+                    <TableHead className="text-center w-20">Isi (pcs)</TableHead>
+                    <TableHead className="text-right w-20">Total</TableHead>
+                    <TableHead className="w-10"></TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {items.length === 0 ? (
                     <TableRow>
-                      <TableHead>Nama Barang</TableHead>
-                      <TableHead className="text-center w-20">Jumlah</TableHead>
-                      <TableHead className="text-center w-28">Satuan</TableHead>
-                      <TableHead className="text-center w-20">Isi (pcs)</TableHead>
-                      <TableHead className="w-12 text-center"></TableHead>
+                      <TableCell colSpan={6} className="text-center py-4 text-muted-foreground italic">Belum ada barang ditambahkan.</TableCell>
                     </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {items.length === 0 ? (
-                      <TableRow>
-                        <TableCell colSpan={5} className="text-center py-4 text-muted-foreground italic">Belum ada barang ditambahkan.</TableCell>
+                  ) : (
+                    items.map((item) => (
+                      <TableRow key={item.productId}>
+                        <TableCell className="font-medium whitespace-normal">
+                          {item.name}
+                          <div className="text-xs text-muted-foreground font-normal">{item.barcode} · stok {item.stock}</div>
+                        </TableCell>
+                        <TableCell>
+                          <NumberInput item={item} field="qty" onChange={changeField} className="h-8 w-16 mx-auto text-center" />
+                        </TableCell>
+                        <TableCell>
+                          <UnitSelect item={item} onChange={changeUnit} />
+                        </TableCell>
+                        <TableCell>
+                          <NumberInput item={item} field="packSize" onChange={changeField} className="h-8 w-16 mx-auto text-center" />
+                        </TableCell>
+                        <TableCell className="text-right text-sm text-muted-foreground whitespace-nowrap">{totalPcsLabel(item)}</TableCell>
+                        <TableCell className="p-0 text-center">
+                          <RemoveButton item={item} onRemove={removeItem} />
+                        </TableCell>
                       </TableRow>
-                    ) : (
-                      items.map((item) => (
-                        <TableRow key={item.productId}>
-                          <TableCell className="font-medium">
-                            {item.name}
-                            <div className="text-xs text-muted-foreground font-normal">{item.barcode} · stok sekarang {item.stock}</div>
-                          </TableCell>
-                          <TableCell className="text-center">
-                            <NumberInput item={item} field="qty" onChange={changeField} className="h-8 w-16 mx-auto text-center" />
-                            <PcsHint item={item} />
-                          </TableCell>
-                          <TableCell className="text-center align-top">
-                            <UnitSelect item={item} onChange={changeUnit} />
-                          </TableCell>
-                          <TableCell className="text-center align-top">
-                            <NumberInput item={item} field="packSize" onChange={changeField} className="h-8 w-16 mx-auto text-center" />
-                          </TableCell>
-                          <TableCell className="text-center p-0">
-                            <RemoveButton item={item} onRemove={removeItem} />
-                          </TableCell>
-                        </TableRow>
-                      ))
-                    )}
-                  </TableBody>
-                </Table>
-              </div>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
 
-              <div className="md:hidden flex flex-col gap-2">
+              <div className="md:hidden divide-y">
                 {items.length === 0 ? (
-                  <div className="text-center py-4 text-muted-foreground italic border rounded-md">Belum ada barang ditambahkan.</div>
+                  <div className="text-center py-4 text-muted-foreground italic">Belum ada barang ditambahkan.</div>
                 ) : (
                   items.map((item) => (
-                    <div key={item.productId} className="flex flex-wrap items-center justify-between gap-2 p-3 border rounded-md">
-                      <div className="min-w-0 basis-full">
-                        <div className="font-bold truncate">{item.name}</div>
-                        <div className="text-xs text-slate-500">{item.barcode}</div>
+                    <div key={item.productId} className="p-3 space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-medium">{item.name}</div>
+                          <div className="text-xs text-slate-500">{item.barcode} · stok {item.stock}</div>
+                        </div>
+                        <RemoveButton item={item} onRemove={removeItem} />
                       </div>
-                      <div className="shrink-0 text-center">
-                        <NumberInput item={item} field="qty" onChange={changeField} className="h-8 w-16 text-center" />
-                        <PcsHint item={item} />
+                      <div className="grid grid-cols-3 gap-2 text-xs text-muted-foreground">
+                        <div className="space-y-1">Jumlah<NumberInput item={item} field="qty" onChange={changeField} className="h-8 w-full text-center" /></div>
+                        <div className="space-y-1">Satuan<UnitSelect item={item} onChange={changeUnit} /></div>
+                        <div className="space-y-1">Isi (pcs)<NumberInput item={item} field="packSize" onChange={changeField} className="h-8 w-full text-center" /></div>
                       </div>
-                      <UnitSelect item={item} onChange={changeUnit} />
-                      <div className="shrink-0 text-center">
-                        <NumberInput item={item} field="packSize" onChange={changeField} className="h-8 w-16 text-center" />
-                        <div className="text-[10px] text-muted-foreground">isi (pcs)</div>
-                      </div>
-                      <RemoveButton item={item} onRemove={removeItem} />
+                      <div className="text-right text-xs text-muted-foreground">Total: {totalPcsLabel(item)}</div>
                     </div>
                   ))
                 )}
@@ -246,7 +241,7 @@ function NumberInput({
 function UnitSelect({ item, onChange }: { item: FormItem; onChange: (productId: string, unit: PackUnit) => void }) {
   return (
     <Select value={item.packUnit} onValueChange={(v) => v && onChange(item.productId, v as PackUnit)}>
-      <SelectTrigger aria-label={`Satuan ${item.name}`} className="h-8 w-24 mx-auto">
+      <SelectTrigger aria-label={`Satuan ${item.name}`} className="h-8 w-full min-w-24">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -258,12 +253,10 @@ function UnitSelect({ item, onChange }: { item: FormItem; onChange: (productId: 
   );
 }
 
-/** Selain pcs: tampilkan total pcs yang akan masuk stok. */
-function PcsHint({ item }: { item: FormItem }) {
-  const qty = Number(item.qty);
-  const packSize = Number(item.packSize);
-  if (item.packUnit === "pcs" || !qty || !packSize) return <div className="text-[10px] text-muted-foreground">{item.packUnit}</div>;
-  return <div className="text-[10px] text-muted-foreground">{item.packUnit} = {(qty * packSize).toLocaleString("id-ID")} pcs</div>;
+/** Jumlah pcs yang akan masuk stok, mis. "30 pcs"; "-" bila isi belum diketik. */
+function totalPcsLabel(item: FormItem) {
+  const pcs = Number(item.qty) * Number(item.packSize);
+  return pcs > 0 ? `${pcs.toLocaleString("id-ID")} pcs` : "-";
 }
 
 function RemoveButton({ item, onRemove }: { item: FormItem; onRemove: (productId: string) => void }) {
