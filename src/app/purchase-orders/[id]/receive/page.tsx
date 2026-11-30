@@ -40,6 +40,16 @@ export default function ReceiveGoodsPage({
   const [submitted, setSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showConfirmWarning, setShowConfirmWarning] = useState(false);
+  // Barang baru dari PO: data yang dilengkapi saat diterima, per item PO.
+  const [newInfo, setNewInfo] = useState<Record<string, { categoryId: string; price: string; barcode: string }>>({});
+  const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
+
+  useEffect(() => {
+    fetch("/api/categories")
+      .then((res) => res.json())
+      .then((json) => { if (json.success) setCategories([...json.data].sort((a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name))); })
+      .catch((e) => console.error(e));
+  }, []);
   
   useEffect(() => {
     fetch(`/api/purchase-orders/${unwrappedParams.id}`)
@@ -52,7 +62,7 @@ export default function ReceiveGoodsPage({
             Object.fromEntries((json.data as PurchaseOrderDetail).items.map((item) => [item.id, item.quantity]))
           );
           // Diisi harga modal sekarang per satuan pesanan (mis. per dus); ubah bila harga dari supplier ini berbeda.
-          setCost(Object.fromEntries((json.data as PurchaseOrderDetail).items.map((item) => [item.id, String(item.cost * item.packSize)])));
+          setCost(Object.fromEntries((json.data as PurchaseOrderDetail).items.map((item) => [item.id, item.isNewProduct ? "" : String(item.cost * item.packSize)])));
         }
         setIsLoading(false);
       })
@@ -98,7 +108,18 @@ export default function ReceiveGoodsPage({
   );
   const hasSelisih = itemsWithSelisih.length > 0;
 
+  const setNewField = (itemId: string, field: "categoryId" | "price" | "barcode", value: string) =>
+    setNewInfo((prev) => ({ ...prev, [itemId]: { ...(prev[itemId] ?? { categoryId: "", price: "", barcode: "" }), [field]: value } }));
+
   const handleConfirmClick = () => {
+    // Barang baru yang datang wajib diberi kategori dan harga jual agar bisa dijual.
+    const incomplete = po.items.find(
+      (item) => item.isNewProduct && (receivedQty[item.id] ?? item.quantity) > 0 && (!newInfo[item.id]?.categoryId || newInfo[item.id]?.price === "" || newInfo[item.id]?.price === undefined)
+    );
+    if (incomplete) {
+      alert(`Lengkapi kategori dan harga jual untuk barang baru "${incomplete.name}".`);
+      return;
+    }
     if (hasSelisih) {
       setShowConfirmWarning(true);
     } else {
@@ -118,6 +139,9 @@ export default function ReceiveGoodsPage({
         qty: receivedQty[item.id] ?? 0,
         expiryDate: expiry[item.id] || undefined,
         cost: cost[item.id] === "" ? undefined : Number(cost[item.id]),
+        ...(item.isNewProduct && newInfo[item.id]
+          ? { newProduct: { categoryId: newInfo[item.id].categoryId, price: Number(newInfo[item.id].price), barcode: newInfo[item.id].barcode } }
+          : {}),
       }));
       
       const res = await fetch("/api/purchase-orders/receive", {
@@ -232,8 +256,37 @@ export default function ReceiveGoodsPage({
               const diff = received - item.quantity;
               return (
                 <TableRow key={item.id}>
-                  <TableCell className="font-medium">{item.name}</TableCell>
-                  <TableCell className="font-mono text-sm">{item.barcode}</TableCell>
+                  <TableCell className="font-medium align-top">
+                    {item.name}
+                    {item.isNewProduct && (
+                      <div className="mt-2 grid gap-2 rounded-md border border-orange-200 bg-orange-50/60 p-2 text-xs font-normal min-w-[220px]">
+                        <div className="text-orange-800">Barang baru: lengkapi agar bisa dijual</div>
+                        <label className="grid gap-1">
+                          Kategori
+                          <select
+                            aria-label={`Kategori ${item.name}`}
+                            className="h-8 rounded-md border bg-white px-2 text-sm"
+                            value={newInfo[item.id]?.categoryId ?? ""}
+                            onChange={(e) => setNewField(item.id, "categoryId", e.target.value)}
+                          >
+                            <option value="">Pilih kategori</option>
+                            {categories.map((c) => (
+                              <option key={c.id} value={c.id}>{c.name}</option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="grid gap-1">
+                          Harga jual per pcs (Rp)
+                          <Input type="number" min={0} aria-label={`Harga jual ${item.name}`} className="h-8 bg-white" value={newInfo[item.id]?.price ?? ""} onChange={(e) => setNewField(item.id, "price", e.target.value)} />
+                        </label>
+                        <label className="grid gap-1">
+                          Barcode (kosongkan bila tidak ada)
+                          <Input aria-label={`Barcode ${item.name}`} className="h-8 bg-white" value={newInfo[item.id]?.barcode ?? ""} onChange={(e) => setNewField(item.id, "barcode", e.target.value)} />
+                        </label>
+                      </div>
+                    )}
+                  </TableCell>
+                  <TableCell className="font-mono text-sm">{item.isNewProduct ? "-" : item.barcode}</TableCell>
                   <TableCell className="text-center">{formatPoQty(item.quantity, item.packSize, item.packUnit)}</TableCell>
                   <TableCell className="text-center">
                     <Input

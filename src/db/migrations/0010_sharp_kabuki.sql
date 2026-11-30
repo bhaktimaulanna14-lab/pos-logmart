@@ -1,0 +1,1 @@
+ALTER TABLE `purchase_order_items` ADD `new_product` integer DEFAULT false NOT NULL;

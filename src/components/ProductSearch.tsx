@@ -20,6 +20,8 @@ type Props = {
   showStock?: boolean;
   /** Barang dengan stok 0 tidak bisa dipilih (mis. retur ke supplier). */
   disableOutOfStock?: boolean;
+  /** Bila diisi, saat barang tidak ditemukan muncul pilihan memakai teks yang diketik sebagai barang baru (mis. PO). */
+  onCreateNew?: (name: string) => void;
   className?: string;
 };
 
@@ -69,6 +71,7 @@ export function ProductSearch({
   autoFocus = false,
   showStock = true,
   disableOutOfStock = false,
+  onCreateNew,
   className = "",
 }: Props) {
   const [query, setQuery] = useState("");
@@ -116,6 +119,17 @@ export function ProductSearch({
     inputRef.current?.focus();
   };
 
+  const createNew = () => {
+    const name = query.trim();
+    if (!onCreateNew || !name) return;
+    onCreateNew(name);
+    setQuery("");
+    setResults([]);
+    setIsOpen(false);
+    setNotFound(false);
+    inputRef.current?.focus();
+  };
+
   const handleChange = (value: string) => {
     setQuery(value);
     if (timer.current) clearTimeout(timer.current);
@@ -148,6 +162,7 @@ export function ProductSearch({
       const exact = list.find((p) => p.barcode === q);
       if (exact) return pick(exact);
       if (isOpen && list[highlight]) return pick(list[highlight]);
+      if (list.length === 0) createNew();
     }
   };
 
@@ -180,7 +195,22 @@ export function ProductSearch({
           className="absolute z-50 mt-1 w-full max-h-64 overflow-y-auto rounded-md border bg-white shadow-lg"
         >
           {notFound && results.length === 0 ? (
-            <li className="px-3 py-3 text-sm text-slate-500">Barang tidak ditemukan.</li>
+            onCreateNew ? (
+              <li
+                role="option"
+                aria-selected
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  createNew();
+                }}
+                className="px-3 py-3 text-sm cursor-pointer bg-brand-green/10"
+              >
+                <div className="font-medium text-slate-900">+ Pesan sebagai barang baru: &ldquo;{query.trim()}&rdquo;</div>
+                <div className="text-xs text-slate-500">Belum terdaftar di toko. Kategori, harga jual & barcode diisi saat barang diterima.</div>
+              </li>
+            ) : (
+              <li className="px-3 py-3 text-sm text-slate-500">Barang tidak ditemukan.</li>
+            )
           ) : (
             results.map((p, idx) => {
               const disabled = disableOutOfStock && p.stock <= 0;

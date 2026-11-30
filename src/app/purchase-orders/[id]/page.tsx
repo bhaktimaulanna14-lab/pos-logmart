@@ -216,8 +216,13 @@ export default function PurchaseOrderDetailPage({
                   
                   return (
                     <TableRow key={item.id}>
-                      <TableCell className="font-medium">{item.name}</TableCell>
-                      <TableCell className="font-mono text-sm">{item.barcode}</TableCell>
+                      <TableCell className="font-medium">
+                        {item.name}
+                        {item.isNewProduct && po.status === "dipesan" && (
+                          <div className="text-xs font-normal text-orange-800">Barang baru · didaftarkan saat diterima</div>
+                        )}
+                      </TableCell>
+                      <TableCell className="font-mono text-sm">{item.isNewProduct && po.status === "dipesan" ? "-" : item.barcode}</TableCell>
                       <TableCell className="text-center">{formatPoQty(item.quantity, item.packSize, item.packUnit)}</TableCell>
                       <TableCell className="text-center">{formatPoQty(item.receivedQty, item.packSize, item.packUnit)}</TableCell>
                       <TableCell className="text-right">

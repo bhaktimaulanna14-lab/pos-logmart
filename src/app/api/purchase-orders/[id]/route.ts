@@ -1,10 +1,9 @@
 import { NextResponse, NextRequest } from "next/server";
 import { db } from "@/db";
 import { purchaseOrders, purchaseOrderItems, products } from "@/db/schema";
-import { eq, inArray } from "drizzle-orm";
-import { randomUUID } from "crypto";
+import { eq } from "drizzle-orm";
 import { requireSession, ApiError, errorResponse } from "@/lib/api-auth";
-import { parsePoItems } from "@/lib/po-items";
+import { parsePoItems, savePoItems } from "@/lib/po-items";
 
 export async function GET(
   request: NextRequest,
@@ -40,6 +39,7 @@ export async function GET(
         receivedQty: purchaseOrderItems.receivedQty,
         packSize: purchaseOrderItems.packSize,
         packUnit: purchaseOrderItems.packUnit,
+        isNewProduct: purchaseOrderItems.newProduct,
         unitCost: purchaseOrderItems.unitCost,
         cost: products.cost,
         stock: products.stockQty,
@@ -124,24 +124,10 @@ function updatePurchaseOrder(id: string, body: { supplierName?: unknown; orderDa
     if (!po) throw new ApiError(404, "PO tidak ditemukan");
     if (po.status !== "dipesan") throw new ApiError(400, "Hanya PO yang belum diterima yang bisa diubah");
 
-    const found = tx.select({ id: products.id }).from(products).where(inArray(products.id, [...lines.keys()])).all();
-    if (found.length !== lines.size) throw new ApiError(400, "Ada barang yang tidak ditemukan");
-
     tx.update(purchaseOrders)
       .set({ supplierName, orderDate, notes: body.notes ? String(body.notes) : null })
       .where(eq(purchaseOrders.id, id))
       .run();
-
-    const current = tx.select().from(purchaseOrderItems).where(eq(purchaseOrderItems.purchaseOrderId, id)).all();
-    for (const item of current) {
-      const line = lines.get(item.productId);
-      if (!line) tx.delete(purchaseOrderItems).where(eq(purchaseOrderItems.id, item.id)).run();
-      else tx.update(purchaseOrderItems).set({ quantity: line.qty, packSize: line.packSize, packUnit: line.packUnit }).where(eq(purchaseOrderItems.id, item.id)).run();
-      lines.delete(item.productId);
-    }
-    // Yang tersisa adalah barang baru.
-    for (const [productId, { qty, packSize, packUnit }] of lines) {
-      tx.insert(purchaseOrderItems).values({ id: randomUUID(), purchaseOrderId: id, productId, quantity: qty, packSize, packUnit, receivedQty: 0 }).run();
-    }
+    savePoItems(tx, id, lines);
   });
 }

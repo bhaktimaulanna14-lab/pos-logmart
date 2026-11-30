@@ -32,7 +32,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     if (!po) throw new ApiError(404, "PO tidak ditemukan");
 
     const items = await db
-      .select({ barcode: products.barcode, name: products.name, quantity: purchaseOrderItems.quantity, packSize: purchaseOrderItems.packSize, packUnit: purchaseOrderItems.packUnit })
+      .select({ isNewProduct: purchaseOrderItems.newProduct, barcode: products.barcode, name: products.name, quantity: purchaseOrderItems.quantity, packSize: purchaseOrderItems.packSize, packUnit: purchaseOrderItems.packUnit })
       .from(purchaseOrderItems)
       .innerJoin(products, eq(purchaseOrderItems.productId, products.id))
       .where(eq(purchaseOrderItems.purchaseOrderId, id))
@@ -92,7 +92,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
 
     doc.moveDown(1);
     drawRow(cols.map((c) => c.title), true);
-    items.forEach((it, i) => drawRow([String(i + 1), it.barcode, it.name, formatPoQty(it.quantity, it.packSize, it.packUnit)], false));
+    items.forEach((it, i) => drawRow([String(i + 1), it.isNewProduct ? "(barang baru)" : it.barcode, it.name, formatPoQty(it.quantity, it.packSize, it.packUnit)], false));
     const totalPcs = items.reduce((s, it) => s + it.quantity * it.packSize, 0);
     drawRow(["", "", `Total (${items.length} jenis barang)`, `${totalPcs.toLocaleString("id-ID")} pcs`], true);
 

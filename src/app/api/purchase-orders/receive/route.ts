@@ -1,9 +1,9 @@
 import { NextResponse, NextRequest } from "next/server";
 import { db } from "@/db";
-import { purchaseOrders, purchaseOrderItems, products, stockMovements } from "@/db/schema";
-import { and, eq, sql } from "drizzle-orm";
+import { categories, purchaseOrders, purchaseOrderItems, products, stockMovements } from "@/db/schema";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { randomUUID } from "crypto";
-import { addBatch, isValidDate } from "@/lib/batches";
+import { addBatch, isValidDate, type Tx } from "@/lib/batches";
 import { requireSession, toInt, ApiError, errorResponse } from "@/lib/api-auth";
 
 /**
@@ -14,7 +14,10 @@ import { requireSession, toInt, ApiError, errorResponse } from "@/lib/api-auth";
  * - expiryDate: YYYY-MM-DD, opsional.
  * - cost: harga modal per satuan pesanan dari supplier (per box bila isi box > 1), opsional.
  *   Bila diisi, harga modal barang menjadi cost ÷ isi box (per pcs, dibulatkan).
+ * - newProduct: { categoryId, price, barcode? } untuk barang baru yang dipesan sebelum terdaftar.
+ *   Wajib bila barang itu datang (qty > 0); barang lalu diaktifkan. Barcode kosong = pakai barcode sementara.
  */
+type NewProductInput = { categoryId: string; price: number; barcode?: string };
 export async function POST(request: NextRequest) {
   try {
     const auth = await requireSession("manajer");
@@ -27,7 +30,7 @@ export async function POST(request: NextRequest) {
       throw new ApiError(400, "Data tidak lengkap");
     }
 
-    const received = new Map<string, { qty: number; expiryDate?: string; cost?: number }>();
+    const received = new Map<string, { qty: number; expiryDate?: string; cost?: number; newProduct?: NewProductInput }>();
     for (const item of receivedItems) {
       const qty = toInt(item?.qty, 0);
       if (!item?.productId || qty === null) throw new ApiError(400, "Jumlah diterima harus bilangan bulat 0 atau lebih");
@@ -38,8 +41,16 @@ export async function POST(request: NextRequest) {
         if (parsed === null) throw new ApiError(400, "Harga modal harus angka bulat 0 atau lebih");
         cost = parsed;
       }
+      let newProduct: NewProductInput | undefined;
+      if (item.newProduct) {
+        const price = toInt(item.newProduct.price, 0);
+        if (price === null) throw new ApiError(400, "Harga jual barang baru harus angka bulat 0 atau lebih");
+        const barcode = String(item.newProduct.barcode ?? "").trim();
+        if (barcode.length > 50) throw new ApiError(400, "Barcode terlalu panjang");
+        newProduct = { categoryId: String(item.newProduct.categoryId ?? ""), price, barcode: barcode || undefined };
+      }
       if (received.has(item.productId)) throw new ApiError(400, "Ada barang yang dikirim dua kali");
-      received.set(item.productId, { qty, expiryDate: item.expiryDate || undefined, cost });
+      received.set(item.productId, { qty, expiryDate: item.expiryDate || undefined, cost, newProduct });
     }
 
     db.transaction((tx) => {
@@ -52,7 +63,7 @@ export async function POST(request: NextRequest) {
       const poItems = tx.select().from(purchaseOrderItems).where(eq(purchaseOrderItems.purchaseOrderId, poId)).all();
       const itemByProduct = new Map(poItems.map((i) => [i.productId, i]));
 
-      for (const [productId, { qty, expiryDate, cost }] of received) {
+      for (const [productId, { qty, expiryDate, cost, newProduct }] of received) {
         const poItem = itemByProduct.get(productId);
         if (!poItem) throw new ApiError(400, "Ada barang yang tidak termasuk dalam PO ini");
         const remaining = poItem.quantity - poItem.receivedQty;
@@ -60,6 +71,8 @@ export async function POST(request: NextRequest) {
           throw new ApiError(400, `Jumlah diterima melebihi pesanan (sisa pesanan ${remaining})`);
         }
         if (qty === 0) continue;
+
+        if (poItem.newProduct) registerNewProduct(tx, productId, newProduct);
 
         const pcs = qty * poItem.packSize;
         const costPerPcs = cost === undefined ? undefined : Math.round(cost / poItem.packSize);
@@ -95,4 +108,21 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     return errorResponse(error, "Gagal memproses penerimaan PO", "Receive PO API error:");
   }
+}
+
+/** Lengkapi barang baru dari PO (kategori, harga jual, barcode) lalu aktifkan agar bisa dijual. */
+function registerNewProduct(tx: Tx, productId: string, input?: NewProductInput) {
+  const product = tx.select({ name: products.name, isActive: products.isActive }).from(products).where(eq(products.id, productId)).get();
+  if (!product || product.isActive) return; // sudah terdaftar sebelumnya
+  if (!input?.categoryId) throw new ApiError(400, `Pilih kategori dan harga jual untuk barang baru "${product.name}"`);
+  const category = tx.select({ id: categories.id }).from(categories).where(eq(categories.id, input.categoryId)).get();
+  if (!category) throw new ApiError(400, `Kategori untuk "${product.name}" tidak ditemukan`);
+  if (input.barcode) {
+    const taken = tx.select({ id: products.id }).from(products).where(and(eq(products.barcode, input.barcode), ne(products.id, productId))).get();
+    if (taken) throw new ApiError(409, `Barcode "${input.barcode}" sudah dipakai barang lain`);
+  }
+  tx.update(products)
+    .set({ categoryId: input.categoryId, price: input.price, isActive: true, ...(input.barcode ? { barcode: input.barcode } : {}) })
+    .where(eq(products.id, productId))
+    .run();
 }

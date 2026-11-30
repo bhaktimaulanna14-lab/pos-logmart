@@ -1,10 +1,9 @@
 import { NextResponse, NextRequest } from "next/server";
 import { db } from "@/db";
-import { purchaseOrders, purchaseOrderItems, products } from "@/db/schema";
+import { purchaseOrders } from "@/db/schema";
 import { randomUUID } from "crypto";
-import { inArray } from "drizzle-orm";
 import { requireSession, ApiError, errorResponse } from "@/lib/api-auth";
-import { parsePoItems } from "@/lib/po-items";
+import { parsePoItems, savePoItems } from "@/lib/po-items";
 
 export async function POST(request: NextRequest) {
   try {
@@ -22,13 +21,6 @@ export async function POST(request: NextRequest) {
     const poNumber = `PO-${Date.now().toString().slice(-6)}`;
 
     db.transaction((tx) => {
-      const found = tx
-        .select({ id: products.id })
-        .from(products)
-        .where(inArray(products.id, [...lines.keys()]))
-        .all();
-      if (found.length !== lines.size) throw new ApiError(400, "Ada barang yang tidak ditemukan");
-
       tx.insert(purchaseOrders).values({
         id: poId,
         poNumber,
@@ -38,18 +30,7 @@ export async function POST(request: NextRequest) {
         createdBy: session.id,
         notes: notes || null,
       }).run();
-
-      for (const [productId, { qty, packSize, packUnit }] of lines) {
-        tx.insert(purchaseOrderItems).values({
-          id: randomUUID(),
-          purchaseOrderId: poId,
-          productId,
-          quantity: qty,
-          packSize,
-          packUnit,
-          receivedQty: 0,
-        }).run();
-      }
+      savePoItems(tx, poId, lines);
     });
 
     return NextResponse.json({ success: true, message: "PO berhasil dibuat", data: { id: poId, poNumber } });

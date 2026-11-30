@@ -168,6 +168,11 @@ export const purchaseOrderItems = sqliteTable("purchase_order_items", {
   packSize: integer("pack_size").notNull().default(1),
   /** Satuan pesanan: pcs, renceng, box, dus, krat (lihat PACK_UNITS di lib/purchase-order.ts). */
   packUnit: text("pack_unit").notNull().default("pcs"),
+  /**
+   * Barang baru yang dipesan sebelum terdaftar di toko. Barangnya dibuat nonaktif (tersembunyi) saat PO disimpan,
+   * lalu kategori, harga jual, dan barcode dilengkapi dan barang diaktifkan saat PO diterima.
+   */
+  newProduct: integer("new_product", { mode: "boolean" }).notNull().default(false),
   /** Harga modal per satuan pesanan (per dus/box/... bila packSize > 1) saat diterima; null = tidak diisi / PO lama. */
   unitCost: integer("unit_cost"),
 });

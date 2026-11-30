@@ -106,6 +106,9 @@ db.transaction(() => {
     run("isi satuan box untuk baris PO lama berisi > 1", "UPDATE purchase_order_items SET pack_unit = 'box' WHERE pack_size > 1");
   }
 
+  // 3h. Penanda barang baru yang dipesan sebelum terdaftar (dilengkapi saat PO diterima)
+  if (!hasColumn("purchase_order_items", "new_product")) run("tambah kolom purchase_order_items.new_product", "ALTER TABLE purchase_order_items ADD new_product integer DEFAULT false NOT NULL");
+
   // 4. Index (mempercepat laporan, pencarian, dan kasir)
   const indexes = [
     "CREATE UNIQUE INDEX IF NOT EXISTS purchase_returns_return_number_unique ON purchase_returns (return_number)",

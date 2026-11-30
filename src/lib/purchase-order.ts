@@ -13,6 +13,8 @@ export type PurchaseOrderItem = {
   /** Isi per satuan pesanan dalam pcs (1 = dipesan per pcs). */
   packSize: number;
   packUnit: PackUnit;
+  /** Barang baru yang dipesan sebelum terdaftar; dilengkapi (kategori, harga jual, barcode) saat diterima. */
+  isNewProduct: boolean;
   /** Harga modal per satuan pesanan (per dus/box/...) saat diterima; null bila belum diterima. */
   unitCost: number | null;
   /** Harga modal barang saat ini, per pcs (untuk isian awal di halaman terima). */

@@ -218,6 +218,32 @@ function client(cookie) {
   check("PO box: harga per box & jumlah box tercatat di PO", po4Unit.u === 24000 && po4Unit.r === 2, JSON.stringify(po4Unit));
   check("PO box: kadaluarsa dicatat dalam pcs", (await bstr()).includes("2031-01-01:48:po"), await bstr());
 
+  // Barang baru yang belum terdaftar: dipesan dengan nama, didaftarkan saat PO diterima
+  const db5 = () => new Database(file, { readonly: true });
+  const existingName = db5().prepare("select name from products where id = ?").get(P.id).name;
+  r = await mgr.post("/api/purchase-orders", { supplierName: "Uji Supplier", orderDate: "2026-11-30", items: [{ newName: existingName.toLowerCase(), qty: 1 }] });
+  check("barang baru: nama yang sudah terdaftar ditolak", r.status === 400, r.json?.message);
+  r = await mgr.post("/api/purchase-orders", { supplierName: "Uji Supplier", orderDate: "2026-11-30", items: [{ newName: "  uji barang  baru a ", qty: 2, packUnit: "dus", packSize: 6 }, { newName: "UJI BARANG BARU B", qty: 1 }] });
+  const po5 = r.json?.data?.id;
+  const draftOf = (name) => db5().prepare("select p.id, p.is_active a, p.stock_qty s, p.barcode b, p.price, p.cost, p.category_id c from products p where p.name = ?").get(name);
+  const draftA = draftOf("UJI BARANG BARU A");
+  check("barang baru: dibuat nonaktif, stok 0", r.status === 200 && draftA && draftA.a === 0 && draftA.s === 0, `${r.status} ${r.json?.message} ${JSON.stringify(draftA)}`);
+  const lookupDraft = (await kasir.get("/api/products/lookup?q=" + encodeURIComponent("UJI BARANG BARU"))).json.data;
+  check("barang baru: belum muncul di pencarian kasir", lookupDraft.length === 0, lookupDraft.length);
+  const draftB = draftOf("UJI BARANG BARU B");
+  r = await mgr.patch(`/api/purchase-orders/${po5}`, { action: "update", supplierName: "Uji Supplier", orderDate: "2026-11-30", items: [{ productId: draftA.id, qty: 2, packUnit: "dus", packSize: 6 }] });
+  check("barang baru: dihapus dari PO = calon barang ikut dihapus", r.status === 200 && !draftOf("UJI BARANG BARU B") && !!draftB, `${r.status} ${JSON.stringify(draftOf("UJI BARANG BARU B"))}`);
+  const cat = db5().prepare("select id from categories order by name desc limit 1").get().id;
+  r = await mgr.post("/api/purchase-orders/receive", { poId: po5, receivedItems: [{ productId: draftA.id, qty: 2, cost: 30000 }] });
+  check("barang baru: terima tanpa kategori/harga ditolak", r.status === 400, r.json?.message);
+  r = await mgr.post("/api/purchase-orders/receive", { poId: po5, receivedItems: [{ productId: draftA.id, qty: 2, cost: 30000, newProduct: { categoryId: cat, price: 6500, barcode: P.barcode } }] });
+  check("barang baru: barcode bentrok ditolak", r.status === 409, `${r.status} ${r.json?.message}`);
+  r = await mgr.post("/api/purchase-orders/receive", { poId: po5, receivedItems: [{ productId: draftA.id, qty: 2, cost: 30000, newProduct: { categoryId: cat, price: 6500, barcode: "UJI-BARU-001" } }] });
+  const regA = draftOf("UJI BARANG BARU A");
+  check("barang baru: aktif, stok 12 pcs, data lengkap", r.status === 200 && regA.a === 1 && regA.s === 12 && regA.b === "UJI-BARU-001" && regA.price === 6500 && regA.cost === 5000 && regA.c === cat, `${r.status} ${r.json?.message} ${JSON.stringify(regA)}`);
+  const lookupReg = (await kasir.get("/api/products/lookup?q=UJI-BARU-001")).json.data;
+  check("barang baru: bisa dicari kasir setelah diterima", lookupReg.some((p) => p.id === draftA.id), lookupReg.length);
+
   // Retur supplier banyak barang
   const [p0, q0] = [stockOf(P.id), stockOf(Q.id)];
   r = await mgr.post("/api/returns/purchase", { supplierName: "Uji Supplier", reason: "rusak", items: [{ productId: P.id, quantity: 1 }, { productId: Q.id, quantity: 999 }] });

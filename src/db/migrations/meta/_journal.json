@@ -71,6 +71,13 @@
       "when": 1796040221182,
       "tag": "0009_loud_sersi",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796040894629,
+      "tag": "0010_sharp_kabuki",
+      "breakpoints": true
     }
   ]
 }

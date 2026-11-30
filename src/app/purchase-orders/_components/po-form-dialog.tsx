@@ -11,8 +11,13 @@ import { ProductSearch, type ProductOption } from "@/components/ProductSearch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PACK_UNITS, type PackUnit, type PurchaseOrderDetail } from "@/lib/purchase-order";
 
-/** qty = jumlah dalam satuan packUnit (mis. 2 dus); packSize = isi per satuan dalam pcs (1 untuk pcs). */
-type FormItem = { productId: string; name: string; barcode: string; stock: number; qty: number | ""; packUnit: PackUnit; packSize: number | "" };
+/**
+ * qty = jumlah dalam satuan packUnit (mis. 2 dus); packSize = isi per satuan dalam pcs (1 untuk pcs).
+ * isNew = barang belum terdaftar di toko. Yang baru diketik di form ini memakai productId sementara "baru:<NAMA>".
+ */
+type FormItem = { productId: string; name: string; barcode: string; stock: number; qty: number | ""; packUnit: PackUnit; packSize: number | ""; isNew: boolean };
+
+const isUnsavedNew = (item: FormItem) => item.productId.startsWith("baru:");
 
 const today = () => new Date().toISOString().split("T")[0];
 
@@ -33,7 +38,7 @@ export function PurchaseOrderFormDialog({
   const [orderDate, setOrderDate] = useState(po?.orderDate ?? today());
   const [notes, setNotes] = useState(po?.notes ?? "");
   const [items, setItems] = useState<FormItem[]>(
-    po?.items.map((i) => ({ productId: i.productId, name: i.name, barcode: i.barcode, stock: i.stock, qty: i.quantity, packUnit: i.packUnit, packSize: i.packSize })) ?? []
+    po?.items.map((i) => ({ productId: i.productId, name: i.name, barcode: i.barcode, stock: i.stock, qty: i.quantity, packUnit: i.packUnit, packSize: i.packSize, isNew: i.isNewProduct })) ?? []
   );
   const [errorMessage, setErrorMessage] = useState("");
   const [isSaving, setIsSaving] = useState(false);
@@ -43,7 +48,18 @@ export function PurchaseOrderFormDialog({
     setItems((list) => {
       const existing = list.find((i) => i.productId === product.id);
       if (existing) return list.map((i) => (i === existing ? { ...i, qty: (Number(i.qty) || 0) + 1 } : i));
-      return [...list, { productId: product.id, name: product.name, barcode: product.barcode, stock: product.stock, qty: 1, packUnit: "pcs", packSize: 1 }];
+      return [...list, { productId: product.id, name: product.name, barcode: product.barcode, stock: product.stock, qty: 1, packUnit: "pcs", packSize: 1, isNew: false }];
+    });
+  };
+
+  // Barang yang belum terdaftar: cukup namanya; didaftarkan lengkap saat PO diterima.
+  const addNewItem = (typed: string) => {
+    const name = typed.trim().replace(/\s+/g, " ").toUpperCase();
+    const productId = `baru:${name}`;
+    setItems((list) => {
+      const existing = list.find((i) => i.productId === productId);
+      if (existing) return list.map((i) => (i === existing ? { ...i, qty: (Number(i.qty) || 0) + 1 } : i));
+      return [...list, { productId, name, barcode: "", stock: 0, qty: 1, packUnit: "pcs", packSize: 1, isNew: true }];
     });
   };
 
@@ -76,7 +92,12 @@ export function PurchaseOrderFormDialog({
         supplierName,
         orderDate,
         notes,
-        items: items.map((i) => ({ productId: i.productId, qty: Number(i.qty), packUnit: i.packUnit, packSize: Number(i.packSize) })),
+        items: items.map((i) => ({
+          ...(isUnsavedNew(i) ? { newName: i.name } : { productId: i.productId }),
+          qty: Number(i.qty),
+          packUnit: i.packUnit,
+          packSize: Number(i.packSize),
+        })),
       };
       const res = await fetch(isEdit ? `/api/purchase-orders/${po.id}` : "/api/purchase-orders", {
         method: isEdit ? "PATCH" : "POST",
@@ -130,9 +151,9 @@ export function PurchaseOrderFormDialog({
 
           <div className="space-y-2 pt-2">
             <Label>Daftar Barang Pesanan</Label>
-            <ProductSearch onSelect={addItem} />
+            <ProductSearch onSelect={addItem} onCreateNew={addNewItem} />
             <p className="text-xs text-muted-foreground">
-              Ketik nama atau scan barcode lalu Enter. Selain pcs, isi berapa pcs dalam 1 satuan (mis. 1 dus = 24).
+              Ketik nama atau scan barcode lalu Enter. Barang yang belum ada di toko bisa dipesan sebagai barang baru. Selain pcs, isi berapa pcs dalam 1 satuan (mis. 1 dus = 24).
             </p>
 
             <div className="rounded-md border md:max-h-[45vh] md:overflow-y-auto">
@@ -157,7 +178,7 @@ export function PurchaseOrderFormDialog({
                       <TableRow key={item.productId}>
                         <TableCell className="font-medium whitespace-normal">
                           {item.name}
-                          <div className="text-xs text-muted-foreground font-normal">{item.barcode} · stok {item.stock}</div>
+                          <ItemSubtitle item={item} />
                         </TableCell>
                         <TableCell>
                           <NumberInput item={item} field="qty" onChange={changeField} className="h-8 w-16 mx-auto text-center" />
@@ -187,7 +208,7 @@ export function PurchaseOrderFormDialog({
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <div className="font-medium">{item.name}</div>
-                          <div className="text-xs text-slate-500">{item.barcode} · stok {item.stock}</div>
+                          <ItemSubtitle item={item} />
                         </div>
                         <RemoveButton item={item} onRemove={removeItem} />
                       </div>
@@ -236,6 +257,18 @@ function NumberInput({
       onChange={(e) => onChange(item.productId, field, e.target.value)}
     />
   );
+}
+
+function ItemSubtitle({ item }: { item: FormItem }) {
+  if (item.isNew) {
+    return (
+      <div className="text-xs font-normal">
+        <span className="rounded bg-brand-orange-light/15 px-1.5 py-0.5 text-orange-800">Barang baru</span>{" "}
+        <span className="text-muted-foreground">didaftarkan saat diterima</span>
+      </div>
+    );
+  }
+  return <div className="text-xs text-muted-foreground font-normal">{item.barcode} · stok {item.stock}</div>;
 }
 
 function UnitSelect({ item, onChange }: { item: FormItem; onChange: (productId: string, unit: PackUnit) => void }) {
